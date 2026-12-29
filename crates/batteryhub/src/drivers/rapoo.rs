@@ -65,15 +65,21 @@ const VT3SE: u16 = 0x189F;
 /// (mouse_tool, github.com/wjyugutou/mouse_tool, native/src/devices/vt9_air.rs, read only).
 /// 1215, 1233 and 1244 send it too (VT3 Pro, VT1 Pro Max with captures, VT3 Pro Max), as the
 /// original C++ BatteryHub reads them.
-const LISTENED: [(u16, &str); 9] =
-    [(VT9, "Rapoo VT9 PRO"), (0x1200, "Rapoo VT9 Air"), (0x1215, "Rapoo VT3 Pro"), (0x1233, "Rapoo VT1 Pro Max"), (0x1244, "Rapoo VT3 Pro Max"),
+const LISTENED: [(u16, &str); 9] = [
+    (VT9, "Rapoo VT9 PRO"),
+    (0x1200, "Rapoo VT9 Air"),
+    (0x1215, "Rapoo VT3 Pro"),
+    (0x1233, "Rapoo VT1 Pro Max"),
+    (0x1244, "Rapoo VT3 Pro Max"),
     // The VT9 Pro 4K's receiver, captured by its owner (#11).
     (0x1601, "Rapoo VT9 Pro 4K"),
     // The keyboard + mouse combo receiver: its owner captured the same frame (#1048).
     (0x1235, "Rapoo mouse"),
     // VT9 Pro 4K (#1220, its owner's note of the same frame) and VT9 Pro (Discord; same
     // collections, frame not seen).
-    (0x1205, "Rapoo VT9 Pro 4K"), (0x1211, "Rapoo VT9 Pro")];
+    (0x1205, "Rapoo VT9 Pro 4K"),
+    (0x1211, "Rapoo VT9 Pro"),
+];
 
 const MT760: u16 = 0x1870;
 const MT760_READ_MS: u32 = 2000;
@@ -141,9 +147,9 @@ const NORDIC: [(u16, u16, &str); 23] = [
     (0x1418, 0x4618, "Rapoo VT9 Max"),
     (0x1466, 0x4666, "Rapoo VT9 V2"), // BatteryTray (MIT, passive_mice.rs); not tried here
     (0x1B06, 0x4B06, "Rapoo VT3 Max V2"),
-    (0x1462, 0x4662, "Rapoo VT3 V2"), // #890, the reporter's frames
+    (0x1462, 0x4662, "Rapoo VT3 V2"),  // #890, the reporter's frames
     (0x1464, 0x4664, "Rapoo VT3S V2"), // #647, frames captured live on the mouse
-    (0x1460, 0x4660, "Rapoo mouse"), // #1078, the reporter's capture; bytes 13..14 name 4660
+    (0x1460, 0x4660, "Rapoo mouse"),   // #1078, the reporter's capture; bytes 13..14 name 4660
     // A 13-byte FF00:0002 with the same report; no cable id known (the original C++ BatteryHub 1.1.3,
     // from a report; not tried on hardware).
     (0x1214, 0x0000, "Rapoo mouse"),

@@ -18,9 +18,7 @@ pub fn embed(res_dir: &std::path::Path, description: &str, original_name: Option
     nums.resize(4, "0".into());
     let comma = nums.join(",");
     let esc = |p: &std::path::Path| p.display().to_string().replace('\\', "\\\\");
-    let names = original_name
-        .map(|n| format!("\n      VALUE \"InternalName\", \"{}\"\n      VALUE \"OriginalFilename\", \"{n}\"", n.trim_end_matches(".exe")))
-        .unwrap_or_default();
+    let names = original_name.map(|n| format!("\n      VALUE \"InternalName\", \"{}\"\n      VALUE \"OriginalFilename\", \"{n}\"", n.trim_end_matches(".exe"))).unwrap_or_default();
     let rc = format!(
         r#"#pragma code_page(65001)
 1 ICON "{ico}"

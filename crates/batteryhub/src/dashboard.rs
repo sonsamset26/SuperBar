@@ -80,12 +80,7 @@ const ID_DEVICE: u32 = 100;
 fn anim_ms(ms: f32) -> f32 {
     let mut on: i32 = 1;
     unsafe {
-        let _ = SystemParametersInfoW(
-            SPI_GETCLIENTAREAANIMATION,
-            0,
-            Some(&mut on as *mut i32 as *mut c_void),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        );
+        let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut on as *mut i32 as *mut c_void), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
     }
     if on == 0 { 1.0 } else { ms }
 }
@@ -296,12 +291,7 @@ fn request_history_change(main: HWND, from: HWND, kind: usize, key: &str) -> std
 
 pub fn show_history_error(from: HWND, error: &std::io::Error) {
     unsafe {
-        MessageBoxW(
-            Some(from),
-            &HSTRING::from(error.to_string()),
-            &HSTRING::from(tr("Battery history")),
-            MB_OK | MB_ICONWARNING,
-        );
+        MessageBoxW(Some(from), &HSTRING::from(error.to_string()), &HSTRING::from(tr("Battery history")), MB_OK | MB_ICONWARNING);
     }
 }
 
@@ -381,18 +371,22 @@ static STATUS_DELIVERY: std::sync::Mutex<StatusDelivery> = std::sync::Mutex::new
 pub fn send_statuses(from: HWND, list: Vec<(DeviceStatus, String)>) {
     let mut delivery = STATUS_DELIVERY.lock().unwrap_or_else(|e| e.into_inner());
     delivery.latest = Some((from.0 as usize, list));
-    if delivery.running { return; }
+    if delivery.running {
+        return;
+    }
     delivery.running = true;
-    std::thread::spawn(|| loop {
-        let snapshot = {
-            let mut delivery = STATUS_DELIVERY.lock().unwrap_or_else(|e| e.into_inner());
-            let Some(snapshot) = delivery.latest.take() else {
-                delivery.running = false;
-                return;
+    std::thread::spawn(|| {
+        loop {
+            let snapshot = {
+                let mut delivery = STATUS_DELIVERY.lock().unwrap_or_else(|e| e.into_inner());
+                let Some(snapshot) = delivery.latest.take() else {
+                    delivery.running = false;
+                    return;
+                };
+                snapshot
             };
-            snapshot
-        };
-        deliver_statuses(snapshot);
+            deliver_statuses(snapshot);
+        }
     });
 }
 
@@ -516,8 +510,7 @@ pub fn fmt_when(t: u64, now: u64) -> String {
     } else if now.saturating_sub(t) < 6 * 86_400 {
         format!("{} {:02}:{:02}", tr(DAYS[l.weekday as usize % 7]), l.hour, l.minute)
     } else {
-        const MONTHS: [&str; 12] =
-            [n_("Jan"), n_("Feb"), n_("Mar"), n_("Apr"), n_("May"), n_("Jun"), n_("Jul"), n_("Aug"), n_("Sep"), n_("Oct"), n_("Nov"), n_("Dec")];
+        const MONTHS: [&str; 12] = [n_("Jan"), n_("Feb"), n_("Mar"), n_("Apr"), n_("May"), n_("Jun"), n_("Jul"), n_("Aug"), n_("Sep"), n_("Oct"), n_("Nov"), n_("Dec")];
         let date = trf("{month} {day}", &[("month", &tr(MONTHS[(l.month as usize).clamp(1, 12) - 1])), ("day", &l.day.to_string())]);
         format!("{date} {:02}:{:02}", l.hour, l.minute)
     }
@@ -826,16 +819,8 @@ impl Dash {
         let sz = b.measure(&text, f);
         let tw = (sz.cx + self.px(18.0)).min(w - self.px(16.0));
         let th = self.px(26.0);
-        let tx = if above {
-            anchor.left.clamp(self.px(8.0), (w - tw - self.px(8.0)).max(self.px(8.0)))
-        } else {
-            (anchor.right - tw).clamp(self.px(8.0), (w - tw - self.px(8.0)).max(self.px(8.0)))
-        };
-        let ty = if above {
-            (anchor.top - th - self.px(6.0)).max(self.px(8.0))
-        } else {
-            (anchor.bottom + self.px(6.0)).min(h - th - self.px(8.0))
-        };
+        let tx = if above { anchor.left.clamp(self.px(8.0), (w - tw - self.px(8.0)).max(self.px(8.0))) } else { (anchor.right - tw).clamp(self.px(8.0), (w - tw - self.px(8.0)).max(self.px(8.0))) };
+        let ty = if above { (anchor.top - th - self.px(6.0)).max(self.px(8.0)) } else { (anchor.bottom + self.px(6.0)).min(h - th - self.px(8.0)) };
         b.card(tx as f32, ty as f32, tw as f32, th as f32, self.px(6.0) as f32, t.card_hover, t.stroke);
         b.text(&text, f, t.text, rect(tx + self.px(8.0), ty, tw - self.px(16.0), th), DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
@@ -850,16 +835,7 @@ impl Dash {
         let mut sy = self.px(18.0);
         // Brand mark + "BatteryHub PRO".
         let badge = self.px(28.0);
-        b.rrect_gradient(
-            sx as f32,
-            sy as f32,
-            badge as f32,
-            badge as f32,
-            self.px(8.0) as f32,
-            crate::ui::rgb(56, 189, 248),
-            crate::ui::rgb(99, 102, 241),
-            1.0,
-        );
+        b.rrect_gradient(sx as f32, sy as f32, badge as f32, badge as f32, self.px(8.0) as f32, crate::ui::rgb(56, 189, 248), crate::ui::rgb(99, 102, 241), 1.0);
         let bgf = self.fonts.get(self.px(15.0), 400, Face::Icons);
         b.text("\u{E83F}", bgf, crate::ui::rgb(255, 255, 255), rect(sx, sy, badge, badge), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         let bf = self.fonts.get(self.px(16.5), 600, Face::Display);
@@ -953,7 +929,13 @@ impl Dash {
             }
             let name_x = sx + self.px(34.0);
             let name_w = (sw - self.px(42.0) - pct_w).max(0);
-            b.text(s.name.trim(), if sel { nf } else { nf_dim }, if sel { t.text } else { t.dim }, rect(name_x, sy + self.px(8.0), name_w, self.px(22.0)), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            b.text(
+                s.name.trim(),
+                if sel { nf } else { nf_dim },
+                if sel { t.text } else { t.dim },
+                rect(name_x, sy + self.px(8.0), name_w, self.px(22.0)),
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+            );
             let via_text = if !s.connected {
                 tr("Disconnected")
             } else if s.via.is_empty() {
@@ -1215,11 +1197,7 @@ impl Dash {
 
         // KPI 2 & 3 (clarify why "—" is shown instead of contradicting with partial-session text).
         let r1 = rect(x + cw + gap, y, cw, card_h);
-        let rate_note = if st.discharge_rate.is_some() {
-            tr("Average drop while on battery.")
-        } else {
-            tr("Needs at least an hour of measured use on battery, with a drop of 5% or more.")
-        };
+        let rate_note = if st.discharge_rate.is_some() { tr("Average drop while on battery.") } else { tr("Needs at least an hour of measured use on battery, with a drop of 5% or more.") };
         self.stat_card(b, r1, '\u{E9D2}', &tr("Discharge rate"), st.discharge_rate.map(fmt_rate), &rate_note);
         let r2 = rect(x + 2 * (cw + gap), y, mw - 2 * (cw + gap), card_h);
         let life_note = if st.battery_life_h.is_some() && n > 0 {
@@ -1468,13 +1446,7 @@ impl Dash {
             draw_buds(b, cx, cy, self.px(30.0) as f32, t.accent, l, rr);
         } else if let Some(sp) = custom_icon(&d.key, (2.0 * r).round() as i32) {
             let box_r = rect(pad, top, 2 * r as i32, 2 * r as i32);
-            b.rgba(
-                &sp.px,
-                sp.w,
-                box_r.left + ((box_r.right - box_r.left - sp.w) / 2),
-                box_r.top + ((box_r.bottom - box_r.top - sp.h) / 2),
-                1.0,
-            );
+            b.rgba(&sp.px, sp.w, box_r.left + ((box_r.right - box_r.left - sp.w) / 2), box_r.top + ((box_r.bottom - box_r.top - sp.h) / 2), 1.0);
         } else {
             let gf = self.fonts.get(self.px(22.0), 400, Face::Icons);
             b.text(&d.kind.glyph().to_string(), gf, t.accent, rect(pad, top, 2 * r as i32, 2 * r as i32), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -1694,21 +1666,9 @@ impl Dash {
             Some(v) => (v.clone(), t.text),
             None => ("\u{2014}".to_string(), t.faint),
         };
-        b.text(
-            &text,
-            f,
-            c,
-            rect(r.left + p, r.top + p + self.px(26.0), r.right - r.left - 2 * p, self.px(34.0)),
-            DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS,
-        );
+        b.text(&text, f, c, rect(r.left + p, r.top + p + self.px(26.0), r.right - r.left - 2 * p, self.px(34.0)), DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         let nf = self.fonts.get(self.px(13.5), 400, Face::Text);
-        b.text(
-            note,
-            nf,
-            t.faint,
-            rect(r.left + p, r.top + p + self.px(62.0), r.right - r.left - 2 * p, r.bottom - r.top - p - self.px(62.0) - self.px(6.0)),
-            DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS,
-        );
+        b.text(note, nf, t.faint, rect(r.left + p, r.top + p + self.px(62.0), r.right - r.left - 2 * p, r.bottom - r.top - p - self.px(62.0) - self.px(6.0)), DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS);
     }
 
     /// Time left: on battery from the average rate; while charging, the time to full.
@@ -1730,17 +1690,13 @@ impl Dash {
         if d.charging {
             return match st.time_left(d.percent, true) {
                 Some((h, e)) if !e.early => (Some(fmt_hours(h)), tr("Until full, at the average charge rate.")),
-                Some((h, e)) => {
-                    (Some(fmt_hours(h)), early(&e, n_("Early estimate at {rate}, from {time} of measured charging. It gets more exact over time.")))
-                }
+                Some((h, e)) => (Some(fmt_hours(h)), early(&e, n_("Early estimate at {rate}, from {time} of measured charging. It gets more exact over time."))),
                 None => (None, tr("Charging. The time to full needs a measured charge first.")),
             };
         }
         match st.time_left(d.percent, false) {
             Some((h, e)) if !e.early => (Some(fmt_hours(h)), trf("On battery, at {rate} (average).", &[("rate", &fmt_rate(e.rate))])),
-            Some((h, e)) => {
-                (Some(fmt_hours(h)), early(&e, n_("Early estimate at {rate}, from {time} of measured use on battery. It gets more exact over time.")))
-            }
+            Some((h, e)) => (Some(fmt_hours(h)), early(&e, n_("Early estimate at {rate}, from {time} of measured use on battery. It gets more exact over time."))),
             None => (None, tr("Shown from the first 1% drop measured on battery.")),
         }
     }
@@ -1769,10 +1725,7 @@ impl Dash {
                 tr("Battery life"),
                 st.battery_life_h.map(fmt_hours),
                 if n > 0 {
-                    trf(
-                        "Full to empty. Measured on battery: {time}, sessions: {count}.",
-                        &[("time", &fmt_hours(secs as f64 / 3600.0)), ("count", &n.to_string())],
-                    )
+                    trf("Full to empty. Measured on battery: {time}, sessions: {count}.", &[("time", &fmt_hours(secs as f64 / 3600.0)), ("count", &n.to_string())])
                 } else {
                     tr("Full to empty at the average rate.")
                 },
@@ -1782,9 +1735,7 @@ impl Dash {
                 '\u{E945}',
                 tr("Last charged"),
                 if self.status.charging && !self.status.awaiting_report { Some(tr("Now")) } else { st.last_charged.map(|t| fmt_ago(t, now)) },
-                st.last_charged
-                    .map(|t| trf("Charge ended {when}.", &[("when", &fmt_when(t, now))]))
-                    .unwrap_or_else(|| tr("No charge recorded in the last 7 days.")),
+                st.last_charged.map(|t| trf("Charge ended {when}.", &[("when", &fmt_when(t, now))])).unwrap_or_else(|| tr("No charge recorded in the last 7 days.")),
             ),
         ];
         for (i, (icon, title, value, note)) in cards.into_iter().enumerate() {
@@ -1878,15 +1829,7 @@ impl Dash {
                     1.0,
                 );
             } else if self.hover == Some(ID_RANGE + i as u32) {
-                b.rrect(
-                    (x + self.px(3.0)) as f32,
-                    (y + self.px(3.0)) as f32,
-                    (widths[i] - self.px(6.0)) as f32,
-                    (rh - self.px(6.0)) as f32,
-                    self.px(4.0) as f32,
-                    t.card_hover,
-                    1.0,
-                );
+                b.rrect((x + self.px(3.0)) as f32, (y + self.px(3.0)) as f32, (widths[i] - self.px(6.0)) as f32, (rh - self.px(6.0)) as f32, self.px(4.0) as f32, t.card_hover, 1.0);
             }
             b.text(&tr(name), f, if i == self.range { t.text } else { t.dim }, r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             self.hits.add(r, ID_RANGE + i as u32);
@@ -1905,14 +1848,7 @@ impl Dash {
             } else {
                 let half = (chart_h - gap) / 2;
                 self.chart_card(b, rect(x_left, y, avail_w, half), &trf("Left bud, last {range}", &[("range", &tr(label))]), span, true, 1);
-                self.chart_card(
-                    b,
-                    rect(x_left, y + half + gap, avail_w, chart_h - half - gap),
-                    &trf("Right bud, last {range}", &[("range", &tr(label))]),
-                    span,
-                    true,
-                    2,
-                );
+                self.chart_card(b, rect(x_left, y + half + gap, avail_w, chart_h - half - gap), &trf("Right bud, last {range}", &[("range", &tr(label))]), span, true, 2);
             }
         } else {
             self.chart_card(b, rect(x_left, y, avail_w, chart_h), &trf("Battery level, last {range}", &[("range", &tr(label))]), span, true, 0);
@@ -1989,20 +1925,12 @@ impl Dash {
                 tr("Average battery life"),
                 st.battery_life_h.map(fmt_hours),
                 match st.battery_life_h {
-                    Some(_) => trf(
-                        "Full to empty at the average rate. Measured on battery: {time}, sessions: {count}.",
-                        &[("time", &fmt_hours(secs as f64 / 3600.0)), ("count", &n.to_string())],
-                    ),
+                    Some(_) => trf("Full to empty at the average rate. Measured on battery: {time}, sessions: {count}.", &[("time", &fmt_hours(secs as f64 / 3600.0)), ("count", &n.to_string())]),
                     None => tr("Needs at least an hour of measured use on battery, with a drop of 5% or more."),
                 },
             ),
             ('\u{E916}', tr("Estimated time left"), tl, tl_note),
-            (
-                '\u{E9D2}',
-                tr("Average discharge rate"),
-                st.discharge_rate.map(fmt_rate),
-                tr("Percent lost per hour of use on battery. Gaps in monitoring are left out."),
-            ),
+            ('\u{E9D2}', tr("Average discharge rate"), st.discharge_rate.map(fmt_rate), tr("Percent lost per hour of use on battery. Gaps in monitoring are left out.")),
             (
                 '\u{E945}',
                 tr("Average charge rate"),
@@ -2017,9 +1945,7 @@ impl Dash {
                 '\u{E823}',
                 tr("Average charging session"),
                 st.avg_charge_session_h.map(fmt_hours),
-                st.last_charged
-                    .map(|t| trf("Last charge ended {when}.", &[("when", &fmt_when(t, now))]))
-                    .unwrap_or_else(|| tr("No charge recorded in the last 7 days.")),
+                st.last_charged.map(|t| trf("Last charge ended {when}.", &[("when", &fmt_when(t, now))])).unwrap_or_else(|| tr("No charge recorded in the last 7 days.")),
             ),
         ];
         for (i, (icon, title, value, note)) in cards.into_iter().enumerate() {
@@ -2034,13 +1960,7 @@ impl Dash {
         b.card(r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32, self.px(12.0) as f32, t.card, t.stroke);
         let p = self.px(16.0);
         let hf = self.fonts.get(self.px(15.5), 600, Face::Text);
-        b.text(
-            &tr("How these figures are made"),
-            hf,
-            t.text,
-            rect(r.left + p, r.top + p - self.px(2.0), r.right - r.left - 2 * p, self.px(22.0)),
-            DT_LEFT | DT_SINGLELINE,
-        );
+        b.text(&tr("How these figures are made"), hf, t.text, rect(r.left + p, r.top + p - self.px(2.0), r.right - r.left - 2 * p, self.px(22.0)), DT_LEFT | DT_SINGLELINE);
         let nf = self.fonts.get(self.px(14.5), 400, Face::Text);
         let (readings, time) = (st.readings.to_string(), fmt_hours(st.monitored_secs as f64 / 3600.0));
         let first = match st.first_reading {
@@ -2053,13 +1973,7 @@ impl Dash {
                 "Only measured stretches count: time when BatteryHub was not running, the PC was off or the device was disconnected is left out, and nothing is filled in between readings. Sessions shorter than 30 minutes on battery or 5 minutes on power, or charges under 5%, are not used for averages."
             )
         );
-        b.text(
-            &text,
-            nf,
-            t.dim,
-            rect(r.left + p, r.top + p + self.px(26.0), r.right - r.left - 2 * p, r.bottom - r.top - p - self.px(30.0)),
-            DT_LEFT | DT_WORDBREAK,
-        );
+        b.text(&text, nf, t.dim, rect(r.left + p, r.top + p + self.px(26.0), r.right - r.left - 2 * p, r.bottom - r.top - p - self.px(30.0)), DT_LEFT | DT_WORDBREAK);
     }
 
     /// Card with a smooth chart of the level over `span` seconds up to now: green on battery, blue
@@ -2080,7 +1994,15 @@ impl Dash {
         for (i, (name, _)) in RANGES.iter().enumerate() {
             let rr = rect(rx, y, widths[i], rh);
             if i == self.range {
-                b.rrect((rx + self.px(2.0)) as f32, (y + self.px(2.0)) as f32, (widths[i] - self.px(4.0)) as f32, (rh - self.px(4.0)) as f32, self.px(5.0) as f32, gui::mix(t.card, t.accent, pill_tint(&t)), 1.0);
+                b.rrect(
+                    (rx + self.px(2.0)) as f32,
+                    (y + self.px(2.0)) as f32,
+                    (widths[i] - self.px(4.0)) as f32,
+                    (rh - self.px(4.0)) as f32,
+                    self.px(5.0) as f32,
+                    gui::mix(t.card, t.accent, pill_tint(&t)),
+                    1.0,
+                );
             } else if self.hover == Some(ID_RANGE + i as u32) {
                 b.rrect((rx + self.px(2.0)) as f32, (y + self.px(2.0)) as f32, (widths[i] - self.px(4.0)) as f32, (rh - self.px(4.0)) as f32, self.px(5.0) as f32, t.card_hover, 1.0);
             }
@@ -2140,13 +2062,7 @@ impl Dash {
             let c = if l % 50 == 0 { t.stroke } else { gui::mix(t.card, t.stroke, 0.5) };
             b.fill(plot.left, y, plot.right - plot.left, 1, c);
             if l % 50 == 0 {
-                b.text(
-                    &format!("{l}%"),
-                    af,
-                    t.faint,
-                    rect(r.left + p, y - self.px(8.0), axis_w - self.px(8.0), self.px(16.0)),
-                    DT_RIGHT | DT_SINGLELINE | DT_VCENTER,
-                );
+                b.text(&format!("{l}%"), af, t.faint, rect(r.left + p, y - self.px(8.0), axis_w - self.px(8.0), self.px(16.0)), DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
             }
         }
         // Subtle dashed warning line at the device's low-battery threshold.
@@ -2162,7 +2078,13 @@ impl Dash {
             }
             if (8..=42).contains(&thresh) || (58..=92).contains(&thresh) {
                 let tf_small = self.fonts.get(self.px(11.5), 600, Face::Text);
-                b.text(&format!("{thresh}%"), tf_small, gui::mix(t.faint, t.red, 0.72), rect(r.left + p, ty - self.px(8.0), axis_w - self.px(8.0), self.px(16.0)), DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+                b.text(
+                    &format!("{thresh}%"),
+                    tf_small,
+                    gui::mix(t.faint, t.red, 0.72),
+                    rect(r.left + p, ty - self.px(8.0), axis_w - self.px(8.0), self.px(16.0)),
+                    DT_RIGHT | DT_SINGLELINE | DT_VCENTER,
+                );
             }
         }
         // Time axis: every 6 h for a day, else local midnights.
@@ -2273,15 +2195,9 @@ impl Dash {
         let ph = plot.bottom - plot.top;
         let (text, dot) = match self.level_at(which, tt) {
             Some(p) => {
-                let on_curve = history::segments(self.series_of(which), from, to)
-                    .iter()
-                    .find_map(|seg| history::curve_at(&history::curve(seg), tt))
-                    .unwrap_or(f64::from(p.level));
+                let on_curve = history::segments(self.series_of(which), from, to).iter().find_map(|seg| history::curve_at(&history::curve(seg), tt)).unwrap_or(f64::from(p.level));
                 let y = plot.bottom - (ph as f32 * on_curve as f32 / 100.0) as i32;
-                (
-                    format!("{}  ·  {}%  ·  {}", fmt_when(tt, history::now_secs()), p.level, if p.charging() { tr("charging") } else { tr("on battery") }),
-                    Some((y, p.charging())),
-                )
+                (format!("{}  ·  {}%  ·  {}", fmt_when(tt, history::now_secs()), p.level, if p.charging() { tr("charging") } else { tr("on battery") }), Some((y, p.charging())))
             }
             None => (format!("{}  ·  {}", fmt_when(tt, history::now_secs()), tr("no reading")), None),
         };
@@ -2789,20 +2705,9 @@ pub fn run_standalone(args: &[String]) {
         let work = mi.rcWork;
         let (w, h) = (((980.0 * s) as i32).min(work.right - work.left), ((760.0 * s) as i32).min(work.bottom - work.top));
         let (x, y) = (work.left + (work.right - work.left - w) / 2, work.top + (work.bottom - work.top - h) / 2);
-        let Ok(hwnd) = CreateWindowExW(
-            WINDOW_EX_STYLE::default(),
-            CLASS,
-            &HSTRING::from(format!("{} - BatteryHub", status.name)),
-            WS_OVERLAPPEDWINDOW,
-            x,
-            y,
-            w,
-            h,
-            None,
-            None,
-            Some(hinst.into()),
-            None,
-        ) else {
+        let Ok(hwnd) =
+            CreateWindowExW(WINDOW_EX_STYLE::default(), CLASS, &HSTRING::from(format!("{} - BatteryHub", status.name)), WS_OVERLAPPEDWINDOW, x, y, w, h, None, None, Some(hinst.into()), None)
+        else {
             return;
         };
         set_key_prop(hwnd, &status.key);
@@ -2904,14 +2809,7 @@ mod tests {
 
     #[test]
     fn device_chips_share_width_and_keep_the_offline_marker_when_selected() {
-        let status = |key: &str, name: &str, connected, asleep| DeviceStatus {
-            key: key.into(),
-            name: name.into(),
-            kind: DeviceKind::Mouse,
-            connected,
-            asleep,
-            ..Default::default()
-        };
+        let status = |key: &str, name: &str, connected, asleep| DeviceStatus { key: key.into(), name: name.into(), kind: DeviceKind::Mouse, connected, asleep, ..Default::default() };
         for (theme, scale) in [(Theme::dark(), 1.0), (Theme::light(), 1.5)] {
             let mut d = Dash::new(HWND::default(), status("selected", "Mouse device", false, false), String::new(), theme, scale, 0);
             d.devices.push((status("sleeping", "Mouse", true, true), String::new()));
@@ -3063,14 +2961,7 @@ mod tests {
 
     #[test]
     fn cached_reading_and_measurement_time_round_trip() {
-        let s = DeviceStatus {
-            key: "rapoo:1464".into(),
-            percent: 71,
-            charging: true,
-            awaiting_report: true,
-            measured_at: Some(42),
-            ..Default::default()
-        };
+        let s = DeviceStatus { key: "rapoo:1464".into(), percent: 71, charging: true, awaiting_report: true, measured_at: Some(42), ..Default::default() };
         let line = encode_status(&s, "");
         let d = decode_status(&line).unwrap().0;
         assert_eq!((d.percent, d.awaiting_report, d.measured_at), (71, true, Some(42)));

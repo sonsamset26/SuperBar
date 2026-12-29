@@ -20,8 +20,24 @@ const CHARGING: [u8; 2] = [0x01, 0x04];
 const SERIAL: [u8; 2] = [0x01, 0x05];
 
 const NAMES: [&str; 18] = [
-    "soundcore", "anker", "life q20", "life q30", "life q35", "life tune", "life p3", "life a3", "life dot", "life note", "space q45", "space one",
-    "space a40", "liberty ", "sport x", "aerofit", "aeroclip", "sleep a",
+    "soundcore",
+    "anker",
+    "life q20",
+    "life q30",
+    "life q35",
+    "life tune",
+    "life p3",
+    "life a3",
+    "life dot",
+    "life note",
+    "space q45",
+    "space one",
+    "space a40",
+    "liberty ",
+    "sport x",
+    "aerofit",
+    "aeroclip",
+    "sleep a",
 ];
 
 pub(super) const MODEL: Model = Model { matches, read, kind: DeviceKind::Headset, every: super::bt_link::SESSION_EVERY, keep: 1800 };
@@ -78,14 +94,8 @@ fn is_earbuds_model(code: &str) -> bool {
 
 /// The four-digit model code at the start of the 16-character serial number in a reply.
 fn model_code(body: &[u8]) -> Option<String> {
-    let serial = |at: usize| {
-        body.get(at..at + 16).filter(|s| {
-            s[0] == b'3' && s[1..4].iter().all(u8::is_ascii_digit) && s[4..].iter().all(|b| b.is_ascii_digit() || b.is_ascii_uppercase())
-        })
-    };
-    let firmware = |at: usize| {
-        body.get(at..at + 5).is_some_and(|f| f[2] == b'.' && [0, 1, 3, 4].iter().all(|&i| f[i].is_ascii_digit()))
-    };
+    let serial = |at: usize| body.get(at..at + 16).filter(|s| s[0] == b'3' && s[1..4].iter().all(u8::is_ascii_digit) && s[4..].iter().all(|b| b.is_ascii_digit() || b.is_ascii_uppercase()));
+    let firmware = |at: usize| body.get(at..at + 5).is_some_and(|f| f[2] == b'.' && [0, 1, 3, 4].iter().all(|&i| f[i].is_ascii_digit()));
     // It follows the firmware version(s); else the first one not running on from digits.
     let after_firmware = (0..body.len()).filter(|&i| firmware(i)).find_map(|i| serial(if firmware(i + 5) { i + 10 } else { i + 5 }));
     let anywhere = || (0..body.len()).filter(|&i| i == 0 || !(body[i - 1].is_ascii_digit() || body[i - 1] == b'.')).find_map(serial);
@@ -120,9 +130,7 @@ fn percent(raw: u8, scale: Scale) -> Option<i32> {
 fn levels(body: &[u8], scale: Scale) -> Option<Reading> {
     match *body {
         [one] => Some(Reading::level(percent(one, scale)?, false)),
-        [left, right, ..] => {
-            Reading::earbuds(Buds { left: percent(left, scale).unwrap_or(-1), right: percent(right, scale).unwrap_or(-1), ..Default::default() })
-        }
+        [left, right, ..] => Reading::earbuds(Buds { left: percent(left, scale).unwrap_or(-1), right: percent(right, scale).unwrap_or(-1), ..Default::default() }),
         _ => None,
     }
 }
@@ -157,13 +165,9 @@ fn fast_pair(stream: &[u8]) -> Option<Reading> {
             let level = |b: u8| (b & 0x7F <= 100).then_some(i32::from(b & 0x7F));
             return match *data {
                 [one] => Some(Reading::level(level(one)?, one & 0x80 != 0)),
-                [left, right, ..] => Reading::earbuds(Buds {
-                    left: level(left).unwrap_or(-1),
-                    right: level(right).unwrap_or(-1),
-                    left_charging: left & 0x80 != 0,
-                    right_charging: right & 0x80 != 0,
-                    case: None,
-                }),
+                [left, right, ..] => {
+                    Reading::earbuds(Buds { left: level(left).unwrap_or(-1), right: level(right).unwrap_or(-1), left_charging: left & 0x80 != 0, right_charging: right & 0x80 != 0, case: None })
+                }
                 _ => None,
             };
         }

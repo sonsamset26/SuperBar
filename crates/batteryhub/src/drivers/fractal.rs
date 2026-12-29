@@ -53,15 +53,8 @@ pub fn poll(ctx: &mut PollContext) {
     }
     let colls = ctx.find(VID, PID, |c| c.page() == 0xFF00 && c.usage() == 0x0001 && c.in_len() >= 16 && c.out_len() >= 4);
     let Some(found) = colls.iter().find_map(read) else { return };
-    let base = DeviceStatus {
-        key: "fractal:scape".into(),
-        name: "Fractal Scape".into(),
-        kind: DeviceKind::Headset,
-        via: "2.4 GHz dongle".into(),
-        hw: Some((VID, PID)),
-        grace_sec: 60,
-        ..Default::default()
-    };
+    let base =
+        DeviceStatus { key: "fractal:scape".into(), name: "Fractal Scape".into(), kind: DeviceKind::Headset, via: "2.4 GHz dongle".into(), hw: Some((VID, PID)), grace_sec: 60, ..Default::default() };
     let s = match found {
         Some(level) => DeviceStatus { percent: level, ..base },
         None => DeviceStatus { connected: false, ..base },

@@ -238,14 +238,7 @@ fn poll_model(ctx: &mut PollContext, pid: u16, key: &str, name: &str) {
     if colls.is_empty() {
         return;
     }
-    let base = DeviceStatus {
-        key: key.into(),
-        name: name.into(),
-        kind: DeviceKind::Headset,
-        via: "2.4 GHz receiver".into(),
-        hw: Some((VID, pid)),
-        ..Default::default()
-    };
+    let base = DeviceStatus { key: key.into(), name: name.into(), kind: DeviceKind::Headset, via: "2.4 GHz receiver".into(), hw: Some((VID, pid)), ..Default::default() };
     let s = match colls.iter().find_map(read) {
         Some(Some((level, charging))) => DeviceStatus { percent: level, charging, ..base },
         _ => DeviceStatus { connected: false, ..base },

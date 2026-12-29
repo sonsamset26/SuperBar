@@ -102,9 +102,7 @@ fn poll_model(ctx: &mut PollContext, at: usize, pid: u16, fallback: &str) {
     if ctx.is_claimed(VID, pid) {
         return;
     }
-    let colls = ctx.find(VID, pid, |c| {
-        c.in_len() == 65 && c.out_len() == 65 && ((c.page() == 0x0001 && c.usage() == 0x0000) || (c.page() == 0xFF31 && c.usage() == 0x0074))
-    });
+    let colls = ctx.find(VID, pid, |c| c.in_len() == 65 && c.out_len() == 65 && ((c.page() == 0x0001 && c.usage() == 0x0000) || (c.page() == 0xFF31 && c.usage() == 0x0074)));
     let Some(first) = colls.first() else { return };
     let mut states = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let st = &mut states[at];
@@ -129,11 +127,7 @@ fn poll_model(ctx: &mut PollContext, at: usize, pid: u16, fallback: &str) {
         ..Default::default()
     };
     // Asked now and no answer: keyboard off, asleep or busy (the app keeps the last level dimmed).
-    let s = if ask && fresh.is_none() {
-        DeviceStatus { connected: false, ..base }
-    } else {
-        DeviceStatus { percent: level, charging, measured_at: Some(measured_at), ..base }
-    };
+    let s = if ask && fresh.is_none() { DeviceStatus { connected: false, ..base } } else { DeviceStatus { percent: level, charging, measured_at: Some(measured_at), ..base } };
     ctx.add(s, VID, pid);
 }
 

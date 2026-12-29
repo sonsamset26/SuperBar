@@ -40,16 +40,20 @@ pub fn poll(ctx: &mut PollContext) {
     }
     let colls = ctx.find(VID, PID, |c| c.iface == 1 && c.page() == 0xFF02 && c.usage() == 0x0002 && c.feat_len() == 8 && c.in_len() == 0 && c.out_len() == 0);
     let Some(level) = colls.iter().find_map(read) else { return };
-    ctx.add(DeviceStatus {
-        key: "ikbc:1202".into(),
-        name: "iKBC wireless keyboard".into(),
-        kind: DeviceKind::Keyboard,
-        via: "2.4 GHz receiver".into(),
-        hw: Some((VID, PID)),
-        grace_sec: 1800,
-        percent: level,
-        ..Default::default()
-    }, VID, PID);
+    ctx.add(
+        DeviceStatus {
+            key: "ikbc:1202".into(),
+            name: "iKBC wireless keyboard".into(),
+            kind: DeviceKind::Keyboard,
+            via: "2.4 GHz receiver".into(),
+            hw: Some((VID, PID)),
+            grace_sec: 1800,
+            percent: level,
+            ..Default::default()
+        },
+        VID,
+        PID,
+    );
 }
 
 #[cfg(test)]

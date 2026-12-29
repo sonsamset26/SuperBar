@@ -234,10 +234,7 @@ mod tests {
         let pads = parse(&frame).unwrap();
         assert_eq!(pads.len(), 1);
         let p = &pads[0];
-        assert_eq!(
-            (p.name.as_str(), p.uid.as_str(), p.battery, p.vid, p.pid, p.connected),
-            ("Controller (Flydigi Direwolf 4)", "383003E2", 4, 0x045E, 0x028E, true)
-        );
+        assert_eq!((p.name.as_str(), p.uid.as_str(), p.battery, p.vid, p.pid, p.connected), ("Controller (Flydigi Direwolf 4)", "383003E2", 4, 0x045E, 0x028E, true));
         assert_eq!(level(4), Some((80, false)));
         assert_eq!(level(6), Some((-1, true)));
         assert_eq!(level(0), None);

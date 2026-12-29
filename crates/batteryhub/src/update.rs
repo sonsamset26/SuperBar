@@ -72,9 +72,7 @@ fn latest_release_with(mut fetch: impl FnMut(&str) -> Result<HttpBody, String>) 
             let response = fetch(&format!("https://github.com/{REPO}/releases/latest/download/SHA256SUMS.txt"))
                 .map_err(|fallback| format!("{error} from the GitHub API. Could not download the latest release checksums ({fallback})"))?;
             // The first redirect names the repository and tag before GitHub redirects to its CDN.
-            let sums_url = response.first_redirect
-                .filter(|url| is_release_asset(url) && file_name(url) == "SHA256SUMS.txt")
-                .ok_or("unexpected checksum URL for the latest GitHub release")?;
+            let sums_url = response.first_redirect.filter(|url| is_release_asset(url) && file_name(url) == "SHA256SUMS.txt").ok_or("unexpected checksum URL for the latest GitHub release")?;
             let sums = std::str::from_utf8(&response.body).map_err(|_| "unexpected checksum file for the latest GitHub release")?;
             release_from_sums(sums, &sums_url).ok_or_else(|| "unexpected checksum file for the latest GitHub release".into())
         }
@@ -86,8 +84,7 @@ fn release_from_sums(sums: &str, sums_url: &str) -> Option<Release> {
     let mut setups = sums.lines().filter_map(checksum_entry).filter_map(|(_, name)| {
         let version = name.strip_prefix(SETUP_PREFIX)?.strip_prefix('v')?.strip_suffix(".exe")?;
         let parts = version.split('.');
-        (parts.clone().count() <= 4 && parts.clone().all(|part| part.bytes().all(|b| b.is_ascii_digit()) && part.parse::<u32>().is_ok()))
-            .then_some((name, version))
+        (parts.clone().count() <= 4 && parts.clone().all(|part| part.bytes().all(|b| b.is_ascii_digit()) && part.parse::<u32>().is_ok())).then_some((name, version))
     });
     let (setup_name, version) = setups.next()?;
     if setups.next().is_some() || expected_hash(sums, setup_name).is_none() {
@@ -197,9 +194,7 @@ pub fn is_release_asset(url: &str) -> bool {
     let prefix = format!("https://github.com/{REPO}/releases/download/");
     url.strip_prefix(&prefix).is_some_and(|rest| {
         let parts: Vec<&str> = rest.split('/').collect();
-        parts.len() == 2
-            && parts.iter().all(|p| !p.is_empty() && *p != "." && *p != "..")
-            && rest.chars().all(|c| c.is_ascii_alphanumeric() || "._-/+".contains(c))
+        parts.len() == 2 && parts.iter().all(|p| !p.is_empty() && *p != "." && *p != "..") && rest.chars().all(|c| c.is_ascii_alphanumeric() || "._-/+".contains(c))
     })
 }
 
@@ -231,11 +226,7 @@ fn json_string(json: &str, key: &str) -> Option<String> {
 
 /// The expected SHA-256 (lower-case hex) of `name` in a SHA256SUMS.txt.
 pub fn expected_hash(sums: &str, name: &str) -> Option<String> {
-    sums.lines()
-        .filter_map(checksum_entry)
-        .find(|(_, n)| *n == name)
-        .map(|(h, _)| h.to_lowercase())
-        .filter(|h| h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()))
+    sums.lines().filter_map(checksum_entry).find(|(_, n)| *n == name).map(|(h, _)| h.to_lowercase()).filter(|h| h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
 fn checksum_entry(line: &str) -> Option<(&str, &str)> {
@@ -422,10 +413,7 @@ fn redirect_target(host: &str, location: &str) -> Result<String, String> {
     Ok(url)
 }
 
-fn query_http_string(
-    name: &str,
-    mut query: impl FnMut(Option<&mut [u16]>, &mut u32) -> windows::core::Result<()>,
-) -> Result<String, String> {
+fn query_http_string(name: &str, mut query: impl FnMut(Option<&mut [u16]>, &mut u32) -> windows::core::Result<()>) -> Result<String, String> {
     let mut bytes = 0;
     match query(None, &mut bytes) {
         Err(e) if e.code() == ERROR_INSUFFICIENT_BUFFER.to_hresult() => {}
@@ -444,11 +432,7 @@ fn query_http_string(
     Ok(value.trim_end_matches('\0').to_string())
 }
 
-fn checked_response<T>(
-    expected_host: &str,
-    final_url: impl FnOnce() -> Result<String, String>,
-    read: impl FnOnce() -> Result<T, String>,
-) -> Result<T, String> {
+fn checked_response<T>(expected_host: &str, final_url: impl FnOnce() -> Result<String, String>, read: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     let url = final_url()?;
     let (actual_host, _) = https_target(&url)?;
     if !actual_host.eq_ignore_ascii_case(expected_host) {
@@ -475,20 +459,13 @@ pub fn http_get(url: &str) -> Result<Vec<u8>, String> {
 fn http_get_response(url: &str) -> Result<HttpBody, String> {
     https_target(url)?;
     unsafe {
-        let session = Handle(WinHttpOpen(
-            &HSTRING::from(format!("BatteryHub/{}", crate::install::VERSION)),
-            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-            PCWSTR::null(),
-            PCWSTR::null(),
-            0,
-        ));
+        let session = Handle(WinHttpOpen(&HSTRING::from(format!("BatteryHub/{}", crate::install::VERSION)), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0));
         if session.0.is_null() {
             return Err("WinHTTP is not available".into());
         }
         let _ = WinHttpSetTimeouts(session.0, 10_000, 10_000, 15_000, 30_000);
         let policy: u32 = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
-        WinHttpSetOption(Some(session.0), WINHTTP_OPTION_REDIRECT_POLICY, Some(&policy.to_le_bytes()))
-            .map_err(|e| format!("cannot disable automatic redirects: {e}"))?;
+        WinHttpSetOption(Some(session.0), WINHTTP_OPTION_REDIRECT_POLICY, Some(&policy.to_le_bytes())).map_err(|e| format!("cannot disable automatic redirects: {e}"))?;
         let mut url = url.to_string();
         let mut first_redirect = None;
         for hop in 0..=MAX_REDIRECTS {
@@ -497,15 +474,7 @@ fn http_get_response(url: &str) -> Result<HttpBody, String> {
             if connect.0.is_null() {
                 return Err(format!("cannot reach {host}"));
             }
-            let request = Handle(WinHttpOpenRequest(
-                connect.0,
-                windows::core::w!("GET"),
-                &HSTRING::from(path),
-                PCWSTR::null(),
-                PCWSTR::null(),
-                std::ptr::null(),
-                WINHTTP_FLAG_SECURE,
-            ));
+            let request = Handle(WinHttpOpenRequest(connect.0, windows::core::w!("GET"), &HSTRING::from(path), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE));
             if request.0.is_null() {
                 return Err("cannot create the request".into());
             }
@@ -515,28 +484,18 @@ fn http_get_response(url: &str) -> Result<HttpBody, String> {
             WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(|e| format!("no answer ({})", e.message()))?;
             let response = checked_response(
                 host,
-                || query_http_string("the response URL", |buf, len| {
-                    WinHttpQueryOption(request.0, WINHTTP_OPTION_URL, buf.map(|b| b.as_mut_ptr().cast()), len)
-                }),
+                || query_http_string("the response URL", |buf, len| WinHttpQueryOption(request.0, WINHTTP_OPTION_URL, buf.map(|b| b.as_mut_ptr().cast()), len)),
                 || {
                     let mut status = 0u32;
                     let mut len = 4u32;
-                    WinHttpQueryHeaders(
-                        request.0,
-                        WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                        PCWSTR::null(),
-                        Some((&mut status as *mut u32).cast()),
-                        &mut len,
-                        std::ptr::null_mut(),
-                    ).map_err(|e| format!("cannot query HTTP status: {e}"))?;
+                    WinHttpQueryHeaders(request.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some((&mut status as *mut u32).cast()), &mut len, std::ptr::null_mut())
+                        .map_err(|e| format!("cannot query HTTP status: {e}"))?;
                     if matches!(status, 301 | 302 | 303 | 307 | 308) {
                         if hop == MAX_REDIRECTS {
                             return Err("too many GitHub redirects".into());
                         }
                         let location = query_http_string("the redirect location", |buf, len| {
-                            WinHttpQueryHeaders(
-                                request.0, WINHTTP_QUERY_LOCATION, PCWSTR::null(), buf.map(|b| b.as_mut_ptr().cast()), len, std::ptr::null_mut(),
-                            )
+                            WinHttpQueryHeaders(request.0, WINHTTP_QUERY_LOCATION, PCWSTR::null(), buf.map(|b| b.as_mut_ptr().cast()), len, std::ptr::null_mut())
                         })?;
                         return redirect_target(host, &location).map(Response::Redirect);
                     }
@@ -606,17 +565,10 @@ mod tests {
             let assets = format!("https://github.com/{REPO}/releases/download/v2.8.0");
             let release = latest_release_with(|url| {
                 requests.push(url.to_string());
-                if requests.len() == 1 {
-                    Err(status.to_string())
-                } else {
-                    Ok(HttpBody { body: sums.as_bytes().to_vec(), first_redirect: Some(format!("{assets}/SHA256SUMS.txt")) })
-                }
+                if requests.len() == 1 { Err(status.to_string()) } else { Ok(HttpBody { body: sums.as_bytes().to_vec(), first_redirect: Some(format!("{assets}/SHA256SUMS.txt")) }) }
             })
             .unwrap();
-            assert_eq!(requests, [
-                format!("https://api.github.com/repos/{REPO}/releases/latest"),
-                format!("https://github.com/{REPO}/releases/latest/download/SHA256SUMS.txt"),
-            ]);
+            assert_eq!(requests, [format!("https://api.github.com/repos/{REPO}/releases/latest"), format!("https://github.com/{REPO}/releases/latest/download/SHA256SUMS.txt"),]);
             assert_eq!(release.version, "2.8");
             assert_eq!(release.setup_name, "BatteryHub-Taskbar-Setup-v2.8.exe");
             assert_eq!(release.setup_url, format!("{assets}/{}", release.setup_name));
@@ -654,10 +606,7 @@ mod tests {
                 if url.starts_with("https://api.github.com/") {
                     Err("HTTP 403".into())
                 } else {
-                    Ok(HttpBody {
-                        body: invalid.as_bytes().to_vec(),
-                        first_redirect: Some(format!("https://github.com/{REPO}/releases/download/v2.8/SHA256SUMS.txt")),
-                    })
+                    Ok(HttpBody { body: invalid.as_bytes().to_vec(), first_redirect: Some(format!("https://github.com/{REPO}/releases/download/v2.8/SHA256SUMS.txt")) })
                 }
             });
             assert!(result.is_err(), "{invalid}");
@@ -674,11 +623,7 @@ mod tests {
             Some("https://release-assets.githubusercontent.com/SHA256SUMS.txt".into()),
         ] {
             let result = latest_release_with(|url| {
-                if url.starts_with("https://api.github.com/") {
-                    Err("HTTP 403".into())
-                } else {
-                    Ok(HttpBody { body: sums.as_bytes().to_vec(), first_redirect: first_redirect.clone() })
-                }
+                if url.starts_with("https://api.github.com/") { Err("HTTP 403".into()) } else { Ok(HttpBody { body: sums.as_bytes().to_vec(), first_redirect: first_redirect.clone() }) }
             });
             assert!(result.is_err(), "{first_redirect:?}");
         }
@@ -731,16 +676,18 @@ mod tests {
 
         let url = format!("https://release-assets.githubusercontent.com/{}", "a".repeat(6000));
         let data: Vec<u16> = url.encode_utf16().chain([0]).collect();
-        let get_url = || query_http_string("response URL", |buf, bytes| {
-            *bytes = (data.len() * 2) as u32;
-            match buf {
-                Some(buf) => {
-                    buf.copy_from_slice(&data);
-                    Ok(())
+        let get_url = || {
+            query_http_string("response URL", |buf, bytes| {
+                *bytes = (data.len() * 2) as u32;
+                match buf {
+                    Some(buf) => {
+                        buf.copy_from_slice(&data);
+                        Ok(())
+                    }
+                    None => Err(windows::core::Error::from_hresult(ERROR_INSUFFICIENT_BUFFER.to_hresult())),
                 }
-                None => Err(windows::core::Error::from_hresult(ERROR_INSUFFICIENT_BUFFER.to_hresult())),
-            }
-        });
+            })
+        };
         assert_eq!(checked_response("release-assets.githubusercontent.com", get_url, || Ok(vec![42])), Ok(vec![42]));
         assert!(checked_response("github.com", get_url, || -> Result<(), String> { panic!("body must not be read") }).is_err());
     }
@@ -786,7 +733,8 @@ mod tests {
                 2 => Ok(format!("[{},{}]", release(2), release(1)).into_bytes()),
                 _ => panic!("the short second page was the last"),
             }
-        }).unwrap();
+        })
+        .unwrap();
         assert_eq!(requests, 2);
         assert_eq!(list.into_iter().map(|r| r.version).collect::<Vec<_>>(), (1..=51).rev().map(|v| format!("1.{v}")).collect::<Vec<_>>());
     }
@@ -799,12 +747,14 @@ mod tests {
         std::fs::write(&path, b"test setup").unwrap();
         let setup = Verified { path: path.clone(), _lock: open_locked(&path).unwrap() };
         assert_eq!(setup.path(), path.as_path());
-        setup.start_with(|selected| {
-            assert_eq!(selected, path.as_path());
-            assert_eq!(std::fs::read(selected).unwrap(), b"test setup");
-            assert!(std::fs::OpenOptions::new().write(true).open(selected).is_err());
-            Ok(())
-        }).unwrap();
+        setup
+            .start_with(|selected| {
+                assert_eq!(selected, path.as_path());
+                assert_eq!(std::fs::read(selected).unwrap(), b"test setup");
+                assert!(std::fs::OpenOptions::new().write(true).open(selected).is_err());
+                Ok(())
+            })
+            .unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

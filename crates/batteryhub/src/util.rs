@@ -120,9 +120,7 @@ pub fn fnv1a(s: &str) -> u32 {
 pub fn reg_get_string(subkey: &str, value: &str) -> Option<String> {
     let mut buf = vec![0u16; 1024];
     let mut size = (buf.len() * 2) as u32;
-    let r = unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(subkey), &HSTRING::from(value), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut size))
-    };
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(subkey), &HSTRING::from(value), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut size)) };
     r.is_ok().then(|| from_wide(&buf))
 }
 
@@ -149,33 +147,19 @@ pub fn reg_get_binary(subkey: &str, value: &str) -> Option<Vec<u8>> {
     unsafe {
         RegGetValueW(HKEY_CURRENT_USER, &k, &v, windows::Win32::System::Registry::RRF_RT_REG_BINARY, None, None, Some(&mut size)).ok().ok()?;
         let mut buf = vec![0u8; size as usize];
-        RegGetValueW(HKEY_CURRENT_USER, &k, &v, windows::Win32::System::Registry::RRF_RT_REG_BINARY, None, Some(buf.as_mut_ptr().cast()), Some(&mut size))
-            .ok()
-            .ok()?;
+        RegGetValueW(HKEY_CURRENT_USER, &k, &v, windows::Win32::System::Registry::RRF_RT_REG_BINARY, None, Some(buf.as_mut_ptr().cast()), Some(&mut size)).ok().ok()?;
         buf.truncate(size as usize);
         Some(buf)
     }
 }
 
 pub fn reg_set_binary(subkey: &str, value: &str, data: &[u8]) -> bool {
-    unsafe {
-        RegSetKeyValueW(
-            HKEY_CURRENT_USER,
-            &HSTRING::from(subkey),
-            &HSTRING::from(value),
-            windows::Win32::System::Registry::REG_BINARY.0,
-            Some(data.as_ptr().cast()),
-            data.len() as u32,
-        )
-        .is_ok()
-    }
+    unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(subkey), &HSTRING::from(value), windows::Win32::System::Registry::REG_BINARY.0, Some(data.as_ptr().cast()), data.len() as u32).is_ok() }
 }
 
 pub fn reg_set_string(subkey: &str, value: &str, data: &str) -> bool {
     let w = wide(data);
-    unsafe {
-        RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(subkey), &HSTRING::from(value), REG_SZ.0, Some(w.as_ptr().cast()), (w.len() * 2) as u32).is_ok()
-    }
+    unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(subkey), &HSTRING::from(value), REG_SZ.0, Some(w.as_ptr().cast()), (w.len() * 2) as u32).is_ok() }
 }
 
 pub fn reg_delete_value(subkey: &str, value: &str) -> bool {
@@ -197,12 +181,6 @@ pub fn data_dir(edition: &str) -> std::path::PathBuf {
 /// either the old or the new file, never a mix. Both must be on the same volume.
 pub fn replace_file(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     use windows::Win32::Storage::FileSystem::{MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW};
-    unsafe {
-        MoveFileExW(
-            &windows::core::HSTRING::from(from.as_os_str()),
-            &windows::core::HSTRING::from(to.as_os_str()),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-        )
-    }
-    .map_err(|e| std::io::Error::from_raw_os_error(e.code().0 & 0xFFFF))
+    unsafe { MoveFileExW(&windows::core::HSTRING::from(from.as_os_str()), &windows::core::HSTRING::from(to.as_os_str()), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) }
+        .map_err(|e| std::io::Error::from_raw_os_error(e.code().0 & 0xFFFF))
 }

@@ -455,14 +455,18 @@ mod tests {
         let (i, r) = after.pop().unwrap();
         assert_eq!((i, r.w, r.h), (Island::ShowDesktop, bar::H, bar::H));
         assert!((ctx.w - MARGIN - 1.0..=ctx.w - MARGIN).contains(&r.right()));
-        assert_eq!(after, before, "the others do not make room for it");
+        // Status drops its inline Show Desktop icon once the dedicated corner island is enabled.
+        let status_before = before.iter().find(|(i, _)| *i == Island::Status).unwrap().1.w;
+        let status_after = after.iter().find(|(i, _)| *i == Island::Status).unwrap().1.w;
+        assert!(status_after < status_before, "inline Show Desktop hides when the corner island is enabled");
+        assert_eq!(after.iter().map(|(i, _)| *i).collect::<Vec<_>>(), before.iter().map(|(i, _)| *i).collect::<Vec<_>>());
         // It gives way to a panel that needs its place.
         for (w, stays) in [(300.0, true), (1500.0, false)] {
             let v = islands(&st, &sh, &mut ctx, Some((Island::Pill, (w, 500.0))));
             assert_eq!(v.iter().any(|(i, _)| *i == Island::ShowDesktop), stays);
         }
         // Without room to stand apart it follows the others.
-        let w = before.last().unwrap().1.right() - before[0].1.x + 2.0 * MARGIN + GAP + bar::H;
+        let w = after.last().unwrap().1.right() - after[0].1.x + 2.0 * MARGIN + GAP + bar::H;
         let v = islands(&st, &sh, &mut screen(w, 864.0).0, None);
         assert_eq!(v[v.len() - 2].1.right() + GAP, v[v.len() - 1].1.x);
     }

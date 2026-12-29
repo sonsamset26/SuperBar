@@ -16,11 +16,8 @@ struct Model {
 }
 
 /// Wired model first so a plugged-in mouse takes precedence over its dongle.
-const MODELS: [Model; 3] = [
-    Model { pid: 0x100D, name: "MADLIONS MAD G", cable: true },
-    Model { pid: 0x100F, name: "MADLIONS MAD G", cable: false },
-    Model { pid: 0x1010, name: "MADLIONS MAD G", cable: false },
-];
+const MODELS: [Model; 3] =
+    [Model { pid: 0x100D, name: "MADLIONS MAD G", cable: true }, Model { pid: 0x100F, name: "MADLIONS MAD G", cable: false }, Model { pid: 0x1010, name: "MADLIONS MAD G", cable: false }];
 
 /// Parses a `0x82` (`GetConfigData`) input report (report ID stripped).
 /// Returns `Some(Some((percent, charging)))` when linked, `Some(None)` when disconnected/asleep,

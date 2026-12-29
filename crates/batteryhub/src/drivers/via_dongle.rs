@@ -264,8 +264,7 @@ fn poll_dongle(ctx: &mut PollContext, cable_answered: bool) {
                 });
                 status(key_pid, pmo_name(key_pid).unwrap_or("Wireless keyboard").into(), "2.4 GHz receiver", level, (VID, DONGLE))
             }),
-            _ => via_query(&d)
-                .map(|level| status(DONGLE, via_name(&product).unwrap_or_else(|| "Wireless keyboard".into()), "2.4 GHz receiver", level, (VID, DONGLE))),
+            _ => via_query(&d).map(|level| status(DONGLE, via_name(&product).unwrap_or_else(|| "Wireless keyboard".into()), "2.4 GHz receiver", level, (VID, DONGLE))),
         };
         if let Some(s) = s {
             with_state(DONGLE, |st| answered(st, p));

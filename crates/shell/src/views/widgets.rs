@@ -297,11 +297,7 @@ fn bh_card_height(d: &crate::batteryhub::Device) -> f32 {
 
 fn batteryhub_size(st: &State, max: f32) -> (f32, f32) {
     let bh = &st.batteryhub;
-    let body = if bh.devices.is_empty() {
-        130.0
-    } else {
-        bh.devices.iter().map(|d| bh_card_height(d) + 10.0).sum::<f32>()
-    };
+    let body = if bh.devices.is_empty() { 130.0 } else { bh.devices.iter().map(|d| bh_card_height(d) + 10.0).sum::<f32>() };
     (386.0, (PAD * 2.0 + 36.0 + body).min(max))
 }
 

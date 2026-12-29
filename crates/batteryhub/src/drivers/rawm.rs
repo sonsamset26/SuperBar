@@ -66,11 +66,7 @@ pub fn decode(stream: &[u8]) -> Option<(i32, bool, Option<String>)> {
     if let Some(level) = json_num(&s, "battery").filter(|l| (0..=100).contains(l)) {
         return Some((level, json_num(&s, "chr").is_some_and(|c| c != 0), json_str(&s, "dn")));
     }
-    stream
-        .windows(9)
-        .rev()
-        .find(|w| w[..7] == [0xFF, 0xFF, 0xFF, 0xFF, 0x0B, 0x05, 0x17] && w[7] <= 100)
-        .map(|w| (w[7] as i32, w[8] == 1, None))
+    stream.windows(9).rev().find(|w| w[..7] == [0xFF, 0xFF, 0xFF, 0xFF, 0x0B, 0x05, 0x17] && w[7] <= 100).map(|w| (w[7] as i32, w[8] == 1, None))
 }
 
 fn read(c: &HidColl) -> Option<(i32, bool, Option<String>)> {
@@ -114,12 +110,7 @@ fn poll_receiver(ctx: &mut PollContext, pid: u16) {
         ..Default::default()
     };
     let s = match read(first) {
-        Some((level, charging, name)) => DeviceStatus {
-            percent: level,
-            charging,
-            name: name.filter(|n| !n.is_empty()).map(|n| format!("RAWM {n}")).unwrap_or(base.name.clone()),
-            ..base
-        },
+        Some((level, charging, name)) => DeviceStatus { percent: level, charging, name: name.filter(|n| !n.is_empty()).map(|n| format!("RAWM {n}")).unwrap_or(base.name.clone()), ..base },
         None => DeviceStatus { connected: false, ..base },
     };
     ctx.add(s, VID, pid);

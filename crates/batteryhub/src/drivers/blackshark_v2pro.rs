@@ -135,15 +135,8 @@ fn poll_dongle(ctx: &mut PollContext, n: usize, pid: u16, name: &str) {
             last
         }
     };
-    let base = DeviceStatus {
-        key: format!("razer:{}", hex4(pid)),
-        name: name.into(),
-        kind: DeviceKind::Headset,
-        via: "2.4 GHz dongle".into(),
-        hw: Some((VID, pid)),
-        grace_sec: 60,
-        ..Default::default()
-    };
+    let base =
+        DeviceStatus { key: format!("razer:{}", hex4(pid)), name: name.into(), kind: DeviceKind::Headset, via: "2.4 GHz dongle".into(), hw: Some((VID, pid)), grace_sec: 60, ..Default::default() };
     let s = match last.reading {
         Some((level, charging)) => DeviceStatus { percent: level, charging, measured_at: crate::device::measurement_time(last.at), ..base },
         None => DeviceStatus { connected: false, ..base },

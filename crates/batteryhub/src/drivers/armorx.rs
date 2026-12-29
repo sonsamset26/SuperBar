@@ -45,9 +45,7 @@ impl Trend {
 }
 
 fn read() -> Option<Reading> {
-    let heard = le_scan(3000, true, |a| {
-        a.Advertisement().and_then(|ad| ad.LocalName()).is_ok_and(|n| n.to_string().to_uppercase().starts_with("ARMOR-X"))
-    });
+    let heard = le_scan(3000, true, |a| a.Advertisement().and_then(|ad| ad.LocalName()).is_ok_and(|n| n.to_string().to_uppercase().starts_with("ARMOR-X")));
     if let Some(&a) = heard.first() {
         ADDRESS.store(a, Ordering::Relaxed);
     }

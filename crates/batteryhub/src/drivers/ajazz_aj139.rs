@@ -119,16 +119,7 @@ fn freq_checksum(r: &[u8]) -> u8 {
 }
 
 fn decode_freq_reply(r: &[u8]) -> Option<(i32, bool)> {
-    if r.len() != 64
-        || r[0] != 0xF0
-        || r[1] != CMD_BATTERY
-        || r[2] != 0xA5
-        || r[3] != freq_checksum(r)
-        || r[4] != 0x2E
-        || r[5..8] != [0x01, 0x01, 0x01]
-        || r[8] > 100
-        || r[9] > 1
-    {
+    if r.len() != 64 || r[0] != 0xF0 || r[1] != CMD_BATTERY || r[2] != 0xA5 || r[3] != freq_checksum(r) || r[4] != 0x2E || r[5..8] != [0x01, 0x01, 0x01] || r[8] > 100 || r[9] > 1 {
         return None;
     }
     Some((r[8] as i32, r[9] == 1))
@@ -136,11 +127,7 @@ fn decode_freq_reply(r: &[u8]) -> Option<(i32, bool)> {
 
 fn supported_collection(c: &HidColl) -> bool {
     let min_len = if c.vid == CABLE_VID { 65 } else { 64 };
-    DEVICES.iter().any(|&(v, p, _, _)| c.vid == v && c.pid == p)
-        && c.page() == 0xFF01
-        && c.usage() == 0x0010
-        && c.out_len() >= min_len
-        && c.in_len() >= min_len
+    DEVICES.iter().any(|&(v, p, _, _)| c.vid == v && c.pid == p) && c.page() == 0xFF01 && c.usage() == 0x0010 && c.out_len() >= min_len && c.in_len() >= min_len
 }
 
 fn uses_freq_query(c: &HidColl, receiver: bool) -> bool {
@@ -247,13 +234,7 @@ static LAST: Mutex<Option<Stable>> = Mutex::new(None);
 /// The receiver is authoritative whenever it is plugged in; the cable only adds charging, and a
 /// silent / zero receiver never replaces the last known level with the cable's 100 %. When only the
 /// cable is present, implausible jumps are held until they have lasted a few minutes.
-fn choose_reading(
-    receiver_present: bool,
-    cable_present: bool,
-    receiver: Option<(i32, bool)>,
-    cable: Option<(i32, bool)>,
-    last: Option<Stable>,
-) -> Option<Stable> {
+fn choose_reading(receiver_present: bool, cable_present: bool, receiver: Option<(i32, bool)>, cable: Option<(i32, bool)>, last: Option<Stable>) -> Option<Stable> {
     let now = Instant::now();
     if receiver_present {
         if let Some((level, power)) = receiver.filter(|(level, _)| *level > 0) {
@@ -517,16 +498,7 @@ mod tests {
     #[test]
     fn f0_receiver_keeps_generic_name() {
         let mut ctx = PollContext::default();
-        ctx.colls.push(HidColl {
-            path: String::new(),
-            vid: RECEIVER_VID,
-            pid: PID,
-            usage_page: 0xFF01,
-            usage_id: 0x0010,
-            input_len: 64,
-            output_len: 64,
-            ..Default::default()
-        });
+        ctx.colls.push(HidColl { path: String::new(), vid: RECEIVER_VID, pid: PID, usage_page: 0xFF01, usage_id: 0x0010, input_len: 64, output_len: 64, ..Default::default() });
 
         poll(&mut ctx);
 
@@ -548,19 +520,10 @@ mod tests {
     #[test]
     fn cable_does_not_overwrite_the_receiver_level() {
         // Plugged in: the cable reports 100 %, the receiver still reports the real 50 %.
-        assert_eq!(
-            snapshot(choose_reading(true, true, Some((50, false)), Some((100, true)), None)),
-            Some((50, true, Source::Receiver))
-        );
+        assert_eq!(snapshot(choose_reading(true, true, Some((50, false)), Some((100, true)), None)), Some((50, true, Source::Receiver)));
         // Only one connection present: keep its own level.
-        assert_eq!(
-            snapshot(choose_reading(true, false, Some((50, false)), None, None)),
-            Some((50, false, Source::Receiver))
-        );
-        assert_eq!(
-            snapshot(choose_reading(false, true, None, Some((76, true)), None)),
-            Some((76, true, Source::Cable))
-        );
+        assert_eq!(snapshot(choose_reading(true, false, Some((50, false)), None, None)), Some((50, false, Source::Receiver)));
+        assert_eq!(snapshot(choose_reading(false, true, None, Some((76, true)), None)), Some((76, true, Source::Cable)));
         assert_eq!(snapshot(choose_reading(true, false, Some((0, false)), None, None)), None);
         assert_eq!(snapshot(choose_reading(false, false, None, None, None)), None);
     }
@@ -568,35 +531,20 @@ mod tests {
     #[test]
     fn a_silent_receiver_holds_its_last_level_instead_of_jumping_to_the_cable() {
         let prev = Stable { level: 50, charging: false, source: Source::Receiver, at: Instant::now(), recent: Vec::new() };
-        assert_eq!(
-            snapshot(choose_reading(true, true, Some((0, false)), Some((100, true)), Some(prev.clone()))),
-            Some((50, true, Source::Receiver))
-        );
+        assert_eq!(snapshot(choose_reading(true, true, Some((0, false)), Some((100, true)), Some(prev.clone()))), Some((50, true, Source::Receiver)));
         // With no level ever read, show an unknown level rather than the inflated cable 100 %.
-        assert_eq!(
-            snapshot(choose_reading(true, true, Some((0, false)), Some((100, true)), None)),
-            Some((-1, true, Source::Receiver))
-        );
+        assert_eq!(snapshot(choose_reading(true, true, Some((0, false)), Some((100, true)), None)), Some((-1, true, Source::Receiver)));
     }
 
     #[test]
     fn a_sudden_change_from_the_cable_waits_a_few_minutes() {
         let prev = Stable { level: 40, charging: true, source: Source::Cable, at: Instant::now(), recent: Vec::new() };
-        assert_eq!(
-            snapshot(choose_reading(false, true, None, Some((100, true)), Some(prev.clone()))),
-            Some((40, true, Source::Cable))
-        );
+        assert_eq!(snapshot(choose_reading(false, true, None, Some((100, true)), Some(prev.clone()))), Some((40, true, Source::Cable)));
         let old = Stable { at: Instant::now() - JUMP_SETTLE - Duration::from_secs(1), ..prev.clone() };
-        assert_eq!(
-            snapshot(choose_reading(false, true, None, Some((100, true)), Some(old))),
-            Some((100, true, Source::Cable))
-        );
+        assert_eq!(snapshot(choose_reading(false, true, None, Some((100, true)), Some(old))), Some((100, true, Source::Cable)));
         // Small changes are real charges and go through at once.
         let prev = Stable { at: Instant::now(), ..prev.clone() };
-        assert_eq!(
-            snapshot(choose_reading(false, true, None, Some((41, true)), Some(prev.clone()))),
-            Some((41, true, Source::Cable))
-        );
+        assert_eq!(snapshot(choose_reading(false, true, None, Some((41, true)), Some(prev.clone()))), Some((41, true, Source::Cable)));
     }
 
     /// Feeds raw readings one refresh apart and returns the level shown after each.

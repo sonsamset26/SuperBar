@@ -18,12 +18,8 @@ use crate::device::{DeviceKind, DeviceStatus, PollContext};
 use crate::hid::HidDev;
 
 const VID: u16 = 0x3837;
-const MODELS: [(u16, &str, &str); 4] = [
-    (0x6009, "mchose:v9turbo6009", "MCHOSE V9 Turbo Headset"),
-    (0x6045, "mchose:x9", "MCHOSE X9"),
-    (0x600A, "mchose:v9turbo", "MCHOSE V9 Turbo+"),
-    (0x600D, "mchose:v9turbo600d", "MCHOSE V9 Turbo"),
-];
+const MODELS: [(u16, &str, &str); 4] =
+    [(0x6009, "mchose:v9turbo6009", "MCHOSE V9 Turbo Headset"), (0x6045, "mchose:x9", "MCHOSE X9"), (0x600A, "mchose:v9turbo", "MCHOSE V9 Turbo+"), (0x600D, "mchose:v9turbo600d", "MCHOSE V9 Turbo")];
 const REQUEST: [u8; 3] = [0x55, 0x65, 0x01];
 const ON_BATTERY: u8 = 0x02;
 const CHARGING: u8 = 0x03;
@@ -50,15 +46,7 @@ fn poll_model(ctx: &mut PollContext, pid: u16, key: &str, name: &str) {
     if colls.is_empty() {
         return;
     }
-    let base = DeviceStatus {
-        key: key.into(),
-        name: name.into(),
-        kind: DeviceKind::Headset,
-        via: "2.4 GHz dongle".into(),
-        hw: Some((VID, pid)),
-        grace_sec: 600,
-        ..Default::default()
-    };
+    let base = DeviceStatus { key: key.into(), name: name.into(), kind: DeviceKind::Headset, via: "2.4 GHz dongle".into(), hw: Some((VID, pid)), grace_sec: 600, ..Default::default() };
     let s = match colls.iter().find_map(|c| HidDev::open(c)?.ask(&REQUEST, REPLY_MS, parse)) {
         Some((percent, charging, full)) => DeviceStatus { percent, charging, full, ..base },
         None => DeviceStatus { connected: false, ..base },

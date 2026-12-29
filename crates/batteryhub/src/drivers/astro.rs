@@ -24,16 +24,7 @@ pub fn request() -> [u8; LEN] {
 
 /// Percentage and charging state. None means the report is unrelated, incomplete, or invalid.
 pub fn parse(r: &[u8]) -> Option<(i32, bool)> {
-    if r.len() < 9
-        || r[0] != 0x02
-        || r[1] != 0x0C
-        || r[2] < 6
-        || (r[2] as usize + 3) > r.len()
-        || r[3] != 0
-        || r[4] != 0x06
-        || !matches!(r[5], 0 | 0x0C)
-        || r[6] > 100
-    {
+    if r.len() < 9 || r[0] != 0x02 || r[1] != 0x0C || r[2] < 6 || (r[2] as usize + 3) > r.len() || r[3] != 0 || r[4] != 0x06 || !matches!(r[5], 0 | 0x0C) || r[6] > 100 {
         return None;
     }
     Some((r[6] as i32, r[8] != 0))
@@ -59,8 +50,7 @@ pub fn poll(ctx: &mut PollContext) {
         if ctx.is_claimed(VID, pid) {
             continue;
         }
-        let colls =
-            ctx.find(VID, pid, |c| c.page() == 0xFF32 && c.usage() == 0x0074 && c.iface == 8 && c.in_len() as usize == LEN && c.out_len() as usize == LEN);
+        let colls = ctx.find(VID, pid, |c| c.page() == 0xFF32 && c.usage() == 0x0074 && c.iface == 8 && c.in_len() as usize == LEN && c.out_len() as usize == LEN);
         if colls.is_empty() {
             continue;
         }
@@ -69,20 +59,7 @@ pub fn poll(ctx: &mut PollContext) {
         let Some((percent, charging)) = colls.iter().find_map(query) else {
             continue;
         };
-        ctx.add(
-            DeviceStatus {
-                key: key.into(),
-                name: name.into(),
-                kind: DeviceKind::Headset,
-                via: "USB base station".into(),
-                percent,
-                charging,
-                grace_sec: 1800,
-                ..Default::default()
-            },
-            VID,
-            pid,
-        );
+        ctx.add(DeviceStatus { key: key.into(), name: name.into(), kind: DeviceKind::Headset, via: "USB base station".into(), percent, charging, grace_sec: 1800, ..Default::default() }, VID, pid);
     }
 }
 

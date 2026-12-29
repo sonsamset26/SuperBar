@@ -103,20 +103,7 @@ pub fn open(owner: HWND, msg: u32, vid: u16, pid: u16, slot: usize, value: u16, 
         let work = mi.rcWork;
         let x = x.clamp(work.left, (work.right - w).max(work.left));
         let y = y.clamp(work.top, (work.bottom - h).max(work.top));
-        let Ok(hwnd) = CreateWindowExW(
-            WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
-            CLASS,
-            w!(""),
-            WS_POPUP,
-            x,
-            y,
-            w,
-            h,
-            Some(owner),
-            None,
-            Some(hinst.into()),
-            None,
-        ) else {
+        let Ok(hwnd) = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, CLASS, w!(""), WS_POPUP, x, y, w, h, Some(owner), None, Some(hinst.into()), None) else {
             return;
         };
         // Rounded like the chip it covers, so it reads as that chip turning into a field.
@@ -145,22 +132,7 @@ pub fn open(owner: HWND, msg: u32, vid: u16, pid: u16, slot: usize, value: u16, 
         let mut fonts = Fonts::default();
         let f = fonts.get((13.0 * s).round() as i32, 400, Face::Text);
         SendMessageW(edit, WM_SETFONT, Some(WPARAM(f.0 as usize)), Some(LPARAM(1)));
-        let e = Editor {
-            hwnd,
-            edit,
-            owner,
-            msg,
-            theme,
-            s,
-            active: false,
-            vid,
-            pid,
-            slot,
-            key,
-            fonts,
-            bg_brush: CreateSolidBrush(theme.card),
-            frame_brush: CreateSolidBrush(theme.accent),
-        };
+        let e = Editor { hwnd, edit, owner, msg, theme, s, active: false, vid, pid, slot, key, fonts, bg_brush: CreateSolidBrush(theme.card), frame_brush: CreateSolidBrush(theme.accent) };
         ED.with(|c| *c.borrow_mut() = Some(e));
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);

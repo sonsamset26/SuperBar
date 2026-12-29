@@ -109,21 +109,11 @@ pub fn poll(ctx: &mut PollContext) {
         if ctx.is_claimed(VID, pid) {
             continue;
         }
-        let colls = ctx.find(VID, pid, |c| {
-            (c.iface == 3 || c.iface == -1) && c.page() == 0xFF13 && c.usage() == 0x0001 && c.in_len() >= LEN && (c.out_len() >= LEN || c.feat_len() >= LEN)
-        });
+        let colls = ctx.find(VID, pid, |c| (c.iface == 3 || c.iface == -1) && c.page() == 0xFF13 && c.usage() == 0x0001 && c.in_len() >= LEN && (c.out_len() >= LEN || c.feat_len() >= LEN));
         if colls.is_empty() {
             continue;
         }
-        let base = DeviceStatus {
-            key: key.into(),
-            name: name.into(),
-            kind: DeviceKind::Headset,
-            via: "2.4 GHz dongle".into(),
-            hw: Some((VID, pid)),
-            grace_sec: 60,
-            ..Default::default()
-        };
+        let base = DeviceStatus { key: key.into(), name: name.into(), kind: DeviceKind::Headset, via: "2.4 GHz dongle".into(), hw: Some((VID, pid)), grace_sec: 60, ..Default::default() };
         match colls.iter().find_map(read) {
             Some((level, charging)) => {
                 // Both ids can answer at once while charging: one entry, the charging reading wins.

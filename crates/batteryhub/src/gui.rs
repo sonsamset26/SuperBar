@@ -521,11 +521,7 @@ impl Buffer {
                 if a < 0.0 {
                     a += tau;
                 }
-                let sd = if frac >= 1.0 || a <= sweep {
-                    (dx.hypot(dy) - r).abs() - t / 2.0
-                } else {
-                    (x - s0.0).hypot(y - s0.1).min((x - s1.0).hypot(y - s1.1)) - t / 2.0
-                };
+                let sd = if frac >= 1.0 || a <= sweep { (dx.hypot(dy) - r).abs() - t / 2.0 } else { (x - s0.0).hypot(y - s0.1).min((x - s1.0).hypot(y - s1.1)) - t / 2.0 };
                 let cov = (0.5 - sd).clamp(0.0, 1.0);
                 if cov > 0.0 {
                     self.put(xx, yy, v, cov * alpha);

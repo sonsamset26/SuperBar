@@ -127,19 +127,9 @@ impl Session {
         let value = r[15];
         if r[12] == IND_BATTERY && value <= 100 {
             let on_charger = matches!(self.reported.charge, Some(CHARGE_CHARGING | CHARGE_FULL));
-            let filtered = r[13] == CUSTOM_REPLY
-                && self.reported.percent.is_some()
-                && self.reported.charge.is_some()
-                && (value as i32 - self.reported.percent.unwrap()).abs() <= FILTER_ESCAPE;
-            self.reported.percent = Some(if filtered {
-                if on_charger {
-                    self.reported.percent.unwrap().max(value as i32)
-                } else {
-                    self.reported.percent.unwrap().min(value as i32)
-                }
-            } else {
-                value as i32
-            });
+            let filtered = r[13] == CUSTOM_REPLY && self.reported.percent.is_some() && self.reported.charge.is_some() && (value as i32 - self.reported.percent.unwrap()).abs() <= FILTER_ESCAPE;
+            self.reported.percent =
+                Some(if filtered { if on_charger { self.reported.percent.unwrap().max(value as i32) } else { self.reported.percent.unwrap().min(value as i32) } } else { value as i32 });
         } else if r[12] == IND_CHARGING {
             // 3 means "unknown" in the headset firmware; claiming it would steer the filter.
             self.reported.charge = (value <= CHARGE_FULL).then_some(value);
@@ -204,8 +194,7 @@ impl Session {
 
     /// Link-layer GET, whose reply echoes the id at [11] and the value at [12].
     fn link(&mut self, d: &HidDev, id: u8) -> Option<u8> {
-        let r = self.command(d, TYPE_LINK, &[id], 300, None)
-            .or_else(|| self.command(d, TYPE_LINK, &[id], 1500, None))?;
+        let r = self.command(d, TYPE_LINK, &[id], 300, None).or_else(|| self.command(d, TYPE_LINK, &[id], 1500, None))?;
         (r.len() >= 13 && r[0] == 0 && r[1] == 0x50 && r[2] == 0x49 && r[11] == id).then_some(r[12])
     }
 
@@ -345,12 +334,7 @@ fn read_one(c: &HidColl) -> Option<State> {
     }
     let mv = mv?;
     let charge = s.reported.charge.unwrap_or(CHARGE_NONE);
-    Some(State::Reading(Reading {
-        percent: s.reported.percent.unwrap_or_else(|| voltage_percent(mv)),
-        charging: charge == CHARGE_CHARGING,
-        full: charge == CHARGE_FULL,
-        mv,
-    }))
+    Some(State::Reading(Reading { percent: s.reported.percent.unwrap_or_else(|| voltage_percent(mv)), charging: charge == CHARGE_CHARGING, full: charge == CHARGE_FULL, mv }))
 }
 
 #[derive(Clone, Copy)]
@@ -398,11 +382,7 @@ fn poll_all(ctx: &mut PollContext) {
         Some(l) => l,
         None => {
             // Switching mode interrupts the headset's audio; only do it at a silent mixer.
-            let read = if crate::audio::silent("blackshark") {
-                colls.iter().find_map(read_one).unwrap_or(State::Unknown)
-            } else {
-                State::Unknown
-            };
+            let read = if crate::audio::silent("blackshark") { colls.iter().find_map(read_one).unwrap_or(State::Unknown) } else { State::Unknown };
             let (state, wait) = after_read(cached.map(|l| l.state), read);
             let measured_at = match read {
                 State::Reading(_) => Some(crate::history::now_secs()),

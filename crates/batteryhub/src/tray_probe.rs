@@ -16,13 +16,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
-use windows::core::{BOOL, w};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
 use windows::Win32::UI::Accessibility::{
-    AutomationElementMode_None, CUIAutomation, IUIAutomation, IUIAutomationElement, TreeScope_Descendants, UIA_AutomationIdPropertyId,
-    UIA_BoundingRectanglePropertyId, UIA_ClassNamePropertyId, UIA_IsOffscreenPropertyId, UIA_NamePropertyId, UIA_PROPERTY_ID, UIA_ProcessIdPropertyId,
+    AutomationElementMode_None, CUIAutomation, IUIAutomation, IUIAutomationElement, TreeScope_Descendants, UIA_AutomationIdPropertyId, UIA_BoundingRectanglePropertyId, UIA_ClassNamePropertyId,
+    UIA_IsOffscreenPropertyId, UIA_NamePropertyId, UIA_PROPERTY_ID, UIA_ProcessIdPropertyId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{EnumChildWindows, FindWindowExW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, PostMessageW};
+use windows::core::{BOOL, w};
 
 const REFRESH: Duration = Duration::from_secs(60);
 /// A first answer normally takes well under a second; after this, give up waiting for it.
@@ -43,13 +43,9 @@ fn best_tray_edge(rects: &[(RECT, bool)], bar: RECT, vertical: bool) -> Option<i
         .filter(|b| b.right > b.left && b.bottom > b.top)
         .filter(|b| {
             if vertical {
-                b.top < bar.bottom && b.bottom > bar.top
-                    && b.left >= bar.left - EDGE_TOLERANCE
-                    && b.right <= bar.right + EDGE_TOLERANCE
+                b.top < bar.bottom && b.bottom > bar.top && b.left >= bar.left - EDGE_TOLERANCE && b.right <= bar.right + EDGE_TOLERANCE
             } else {
-                b.left < bar.right && b.right > bar.left
-                    && b.top >= bar.top - EDGE_TOLERANCE
-                    && b.bottom <= bar.bottom + EDGE_TOLERANCE
+                b.left < bar.right && b.right > bar.left && b.top >= bar.top - EDGE_TOLERANCE && b.bottom <= bar.bottom + EDGE_TOLERANCE
             }
         })
         .map(|b| if vertical { b.top } else { b.left })
@@ -311,23 +307,13 @@ pub fn icons_start(bar: HWND, bar_rect: RECT, limit: i32, exclude: &[(i32, i32)]
 /// and before `limit`, skipping those over `exclude`; the end of that run when there is none.
 pub fn first_item_start(items: &[(i32, i32)], bar_left: i32, bar_h: i32, limit: i32, exclude: &[(i32, i32)]) -> i32 {
     let chain = left_chain_end(items, bar_left, bar_h);
-    items
-        .iter()
-        .filter(|&&(l, r)| l >= chain && r <= limit && r > l && !exclude.iter().any(|&(a, b)| l < b && r > a))
-        .map(|&(l, _)| l)
-        .min()
-        .unwrap_or(chain)
+    items.iter().filter(|&&(l, r)| l >= chain && r <= limit && r > l && !exclude.iter().any(|&(a, b)| l < b && r > a)).map(|&(l, _)| l).min().unwrap_or(chain)
 }
 
 /// The right end of the last item ending at or before `limit`, skipping those over `exclude`;
 /// `bar_left` when there is none.
 pub fn last_item_end(items: &[(i32, i32)], bar_left: i32, limit: i32, exclude: &[(i32, i32)]) -> i32 {
-    items
-        .iter()
-        .filter(|&&(l, r)| r <= limit && r > l && !exclude.iter().any(|&(a, b)| l < b && r > a))
-        .map(|&(_, r)| r)
-        .max()
-        .unwrap_or(bar_left)
+    items.iter().filter(|&&(l, r)| r <= limit && r > l && !exclude.iter().any(|&(a, b)| l < b && r > a)).map(|&(_, r)| r).max().unwrap_or(bar_left)
 }
 
 /// Whether the span `x0..x1` (screen x) of the taskbar `bar` is free of its items (task buttons,

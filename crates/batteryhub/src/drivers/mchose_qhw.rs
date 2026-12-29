@@ -97,7 +97,10 @@ fn poll_matching(
     mut query: impl FnMut(&HidColl, u8) -> Option<(i32, bool)>,
 ) {
     state.retain(|path, _| ctx.colls.iter().any(|c| c.path == *path && (c.vid, c.pid) == (VID, PID) && is_battery_collection(c)));
-    ctx.poll_receivers(VID, PID, key,
+    ctx.poll_receivers(
+        VID,
+        PID,
+        key,
         |c| is_battery_collection(c) && product_matches(c),
         |c| {
             let reading = state.entry(c.path.clone()).or_default();
@@ -128,8 +131,7 @@ mod tests {
 
     #[test]
     fn identical_receivers_keep_separate_readings_and_disconnect_independently() {
-        let receiver = |path: &str| HidColl { path: path.into(), vid: VID, pid: PID, iface: 2, usage_page: 0xFF80,
-            usage_id: 1, input_len: 64, output_len: 64, ..Default::default() };
+        let receiver = |path: &str| HidColl { path: path.into(), vid: VID, pid: PID, iface: 2, usage_page: 0xFF80, usage_id: 1, input_len: 64, output_len: 64, ..Default::default() };
         let mut ctx = PollContext { colls: vec![receiver("a"), receiver("b")], ..Default::default() };
         let mut state = HashMap::new();
         poll_matching(&mut ctx, &mut state, G87, |_| true, |c, _| Some((if c.path == "a" { 30 } else { 70 }, false)));

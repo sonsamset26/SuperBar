@@ -27,10 +27,8 @@ const fn p(vid: u16, pid: u16, name: &'static str, group: &'static str, cable: b
     Product { vid, pid, name, group, cable }
 }
 
-const PRODUCTS: [Product; 2] = [
-    p(0x342D, 0xE411, "Dark Project ALU87A Onionite", "DPKB_ONIONITE_87_ANSI_WL", false),
-    p(0x342D, 0xE410, "Dark Project ALU87A Onionite", "DPKB_ONIONITE_87_ANSI_WL", true),
-];
+const PRODUCTS: [Product; 2] =
+    [p(0x342D, 0xE411, "Dark Project ALU87A Onionite", "DPKB_ONIONITE_87_ANSI_WL", false), p(0x342D, 0xE410, "Dark Project ALU87A Onionite", "DPKB_ONIONITE_87_ANSI_WL", true)];
 
 fn battery_collection(c: &HidColl) -> bool {
     c.page() == 0xFF60 && c.usage() == 0x0061 && c.in_len() as usize >= 9 && c.out_len() as usize >= 33
@@ -48,13 +46,7 @@ fn request() -> [u8; 33] {
 }
 
 fn valid_reply(r: &[u8]) -> bool {
-    r.len() >= 9
-        && r[0] == 0x05
-        && r[1] == 0xA1
-        && r[2] == 0x01
-        && r[3] == 0x0A
-        && r[4] == 0x07
-        && r[5] == 0x8B
+    r.len() >= 9 && r[0] == 0x05 && r[1] == 0xA1 && r[2] == 0x01 && r[3] == 0x0A && r[4] == 0x07 && r[5] == 0x8B
 }
 
 /// The receiver id also carries other brands' keyboards (e.g. "RSQ_20055_2.4G"): those keep their
@@ -69,9 +61,7 @@ fn key(prod: &Product) -> String {
 }
 
 fn cable_present(ctx: &PollContext, vid: u16, group: &str) -> bool {
-    ctx.colls.iter().any(|c| {
-        c.vid == vid && PRODUCTS.iter().any(|p| p.cable && p.vid == c.vid && p.pid == c.pid && p.group == group)
-    })
+    ctx.colls.iter().any(|c| c.vid == vid && PRODUCTS.iter().any(|p| p.cable && p.vid == c.vid && p.pid == c.pid && p.group == group))
 }
 
 pub fn poll(ctx: &mut PollContext) {
@@ -89,8 +79,12 @@ pub fn poll(ctx: &mut PollContext) {
         let is_cable_present = cable_present(ctx, vid, prod.group);
 
         let colls = ctx.find(vid, pid, battery_collection);
-        let Some(c) = colls.first() else { continue; };
-        let Some(d) = HidDev::open(c) else { continue; };
+        let Some(c) = colls.first() else {
+            continue;
+        };
+        let Some(d) = HidDev::open(c) else {
+            continue;
+        };
 
         d.flush();
         if !d.write(&request()) {
@@ -105,7 +99,9 @@ pub fn poll(ctx: &mut PollContext) {
                 }
             }
         }
-        let Some(r) = resp else { continue; };
+        let Some(r) = resp else {
+            continue;
+        };
         let raw = r[8] as i32;
         if raw <= 0 {
             continue;
@@ -164,7 +160,13 @@ mod tests {
     #[test]
     fn reply_validation() {
         let mut r = vec![0u8; 32];
-        r[0] = 0x05; r[1] = 0xA1; r[2] = 0x01; r[3] = 0x0A; r[4] = 0x07; r[5] = 0x8B; r[8] = 78;
+        r[0] = 0x05;
+        r[1] = 0xA1;
+        r[2] = 0x01;
+        r[3] = 0x0A;
+        r[4] = 0x07;
+        r[5] = 0x8B;
+        r[8] = 78;
         assert!(valid_reply(&r));
         r[5] = 0x8C;
         assert!(!valid_reply(&r));

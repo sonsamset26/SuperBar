@@ -165,8 +165,7 @@ fn pick(dev: &AppleDevice) -> Option<(Advert, Instant)> {
     let max_age = if dev.connected { 300 } else { 90 };
     let min_rssi = if dev.connected { -90 } else { -80 };
     let m = adverts().lock().ok()?;
-    let mine: Vec<Advert> =
-        m.values().filter(|a| (dev.pid == 0 || a.model == dev.pid) && a.at.elapsed().as_secs() <= max_age && a.rssi >= min_rssi).copied().collect();
+    let mine: Vec<Advert> = m.values().filter(|a| (dev.pid == 0 || a.model == dev.pid) && a.at.elapsed().as_secs() <= max_age && a.rssi >= min_rssi).copied().collect();
     combine(&mine, Instant::now())
 }
 
@@ -198,13 +197,7 @@ fn combine(all: &[Advert], now: Instant) -> Option<(Advert, Instant)> {
     (best.left, best.left_chg) = left.map_or((-1, false), |a| (a.left, a.left_chg));
     (best.right, best.right_chg) = right.map_or((-1, false), |a| (a.right, a.right_chg));
     (best.case, best.case_chg) = case.map_or((-1, false), |a| (a.case, a.case_chg));
-    let at = [left.map(|a| (a.left, a.at)), right.map(|a| (a.right, a.at))]
-        .into_iter()
-        .flatten()
-        .min_by_key(|&(level, _)| level)
-        .map(|(_, at)| at)
-        .or_else(|| case.map(|a| a.at))
-        .unwrap_or(best.at);
+    let at = [left.map(|a| (a.left, a.at)), right.map(|a| (a.right, a.at))].into_iter().flatten().min_by_key(|&(level, _)| level).map(|(_, at)| at).or_else(|| case.map(|a| a.at)).unwrap_or(best.at);
     Some((best, at))
 }
 
@@ -253,13 +246,7 @@ pub fn poll(ctx: &mut PollContext) {
             s.charging = a.left_chg;
         } else {
             // The weaker bud (lower level) is the one shown; the card lists both.
-            let buds = crate::device::Buds {
-                left: a.left,
-                right: a.right,
-                left_charging: a.left_chg,
-                right_charging: a.right_chg,
-                case: (a.case >= 0).then_some((a.case, a.case_chg)),
-            };
+            let buds = crate::device::Buds { left: a.left, right: a.right, left_charging: a.left_chg, right_charging: a.right_chg, case: (a.case >= 0).then_some((a.case, a.case_chg)) };
             (s.percent, s.charging) = buds.weaker().unwrap_or((a.case, a.case_chg));
             s.kind = DeviceKind::Earbuds;
             s.buds = Some(buds);

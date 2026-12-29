@@ -135,14 +135,7 @@ pub fn poll(ctx: &mut PollContext) {
         let reading = colls.iter().find_map(read);
         let mut names = NAMES.lock().unwrap_or_else(|e| e.into_inner());
         let names = names.get_or_insert_with(HashMap::new);
-        let base = DeviceStatus {
-            key: format!("jabra:{}", hex4(pid)),
-            kind: DeviceKind::Headset,
-            via: "Jabra Link 390".into(),
-            hw: Some((vid, pid)),
-            grace_sec: 120,
-            ..Default::default()
-        };
+        let base = DeviceStatus { key: format!("jabra:{}", hex4(pid)), kind: DeviceKind::Headset, via: "Jabra Link 390".into(), hw: Some((vid, pid)), grace_sec: 120, ..Default::default() };
         let s = match reading {
             Some((Some((level, charging)), name)) => {
                 if let Some(n) = name {

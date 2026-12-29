@@ -19,8 +19,7 @@ use crate::hid::{HidColl, HidDev};
 use crate::util::sleep_ms;
 
 /// (vid, pid, key, name)
-const MODELS: [(u16, u16, &str, &str); 2] =
-    [(0x3738, 0x0072, "endorfy:viro", "ENDORFY Viro Wireless"), (0x0ECB, 0x20D9, "akg:20d9", "AKG N9 Hybrid")];
+const MODELS: [(u16, u16, &str, &str); 2] = [(0x3738, 0x0072, "endorfy:viro", "ENDORFY Viro Wireless"), (0x0ECB, 0x20D9, "akg:20d9", "AKG N9 Hybrid")];
 const LEN: u16 = 62;
 const IN_REPORT: u8 = 0x07;
 const REQUEST: [u8; 10] = [0x06, 0x07, 0x80, 0x05, 0x5A, 0x03, 0x00, 0xD6, 0x0C, 0x00];
@@ -139,9 +138,7 @@ mod tests {
     #[test]
     fn race_frames() {
         // An acknowledgement (5B) followed by the indication (5D) in one report.
-        let r = [
-            0x07, 0x14, 0x80, 0x05, 0x5B, 0x03, 0x00, 0xD6, 0x0C, 0x00, 0x05, 0x5D, 0x05, 0x00, 0xD6, 0x0C, 0x00, 0x00, 77,
-        ];
+        let r = [0x07, 0x14, 0x80, 0x05, 0x5B, 0x03, 0x00, 0xD6, 0x0C, 0x00, 0x05, 0x5D, 0x05, 0x00, 0xD6, 0x0C, 0x00, 0x00, 77];
         assert_eq!(Stream::default().feed(&r), Some(77));
         assert_eq!(Stream::default().feed(&r[..10]), None); // the acknowledgement alone
         let mut bad = r;

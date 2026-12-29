@@ -41,11 +41,8 @@ fn first_time(woken: &mut Option<String>, path: &str) -> bool {
 }
 
 /// (frame sent first, request, how long its reply is waited for).
-const WAKE: [(&[u8], &[u8], u64); 3] = [
-    (&[0xED, 0x01], &[0xD0, 0x35, 0xBB, 0x01], 400),
-    (&[0xED, 0x35, 0xBB, 0x01], &[0xD0, 0x35, 0xBB, 0x01, 0x02], 400),
-    (&[], &[0xD0, 0x35, 0xBB, 0x02, 0x06], 600),
-];
+const WAKE: [(&[u8], &[u8], u64); 3] =
+    [(&[0xED, 0x01], &[0xD0, 0x35, 0xBB, 0x01], 400), (&[0xED, 0x35, 0xBB, 0x01], &[0xD0, 0x35, 0xBB, 0x01, 0x02], 400), (&[], &[0xD0, 0x35, 0xBB, 0x02, 0x06], 600)];
 
 fn wake(colls: &[HidColl]) -> Option<(i32, bool)> {
     WAKE.iter().find_map(|&(first, request, wait)| {
@@ -79,15 +76,7 @@ pub fn poll(ctx: &mut PollContext) {
             }
             continue;
         }
-        let base = DeviceStatus {
-            key: KEY.into(),
-            name: "HECATE G5 Max".into(),
-            kind: DeviceKind::Headset,
-            via: via.into(),
-            hw: Some((VID, pid)),
-            grace_sec: 600,
-            ..Default::default()
-        };
+        let base = DeviceStatus { key: KEY.into(), name: "HECATE G5 Max".into(), kind: DeviceKind::Headset, via: via.into(), hw: Some((VID, pid)), grace_sec: 600, ..Default::default() };
         let mut reply = colls.iter().find_map(|c| HidDev::open(c)?.ask(&[report, 0x35, 0xBB, 0x01], REPLY_MS, |r| parse(r, report, kind)));
         if reply.is_none() && report == 0xD0 && first_time(&mut WOKEN.lock().unwrap_or_else(|e| e.into_inner()), &colls[0].path) {
             reply = wake(&colls);

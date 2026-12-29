@@ -20,11 +20,8 @@ const CHARGING: u8 = 37;
 const LEVEL: u8 = 38;
 const WAKE_ALL: u8 = 96;
 /// (pid, name, Starlight, output report, input report, first read)
-const MODELS: [(u16, &str, bool, u8, u8, u8); 3] = [
-    (0x0100, "Finalmouse UltralightX", false, 0x04, 0x05, 21),
-    (0x0300, "Finalmouse Starlight X", true, 0x01, 0x02, 57),
-    (0x0301, "Finalmouse Starlight X", true, 0x01, 0x02, 57),
-];
+const MODELS: [(u16, &str, bool, u8, u8, u8); 3] =
+    [(0x0100, "Finalmouse UltralightX", false, 0x04, 0x05, 21), (0x0300, "Finalmouse Starlight X", true, 0x01, 0x02, 57), (0x0301, "Finalmouse Starlight X", true, 0x01, 0x02, 57)];
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Status {

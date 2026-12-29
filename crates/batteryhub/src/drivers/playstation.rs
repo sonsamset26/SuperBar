@@ -68,8 +68,7 @@ fn decode_report(pid: u16, bt: bool, r: &[u8]) -> Report {
 
 pub fn poll(ctx: &mut PollContext) {
     let full_reports = crate::util::reg_get_dword(crate::install::TASKBAR.settings_key, BT_FULL_VALUE) == Some(1);
-    let colls: Vec<_> =
-        ctx.colls.iter().filter(|c| c.vid == 0x054C && (is_ds4(c.pid) || is_dualsense(c.pid)) && c.page() == 0x01 && c.usage() == 0x05).cloned().collect();
+    let colls: Vec<_> = ctx.colls.iter().filter(|c| c.vid == 0x054C && (is_ds4(c.pid) || is_dualsense(c.pid)) && c.page() == 0x01 && c.usage() == 0x05).cloned().collect();
     for c in colls {
         let Some(d) = HidDev::open(&c) else { continue };
         let bt = c.in_len() > 64;

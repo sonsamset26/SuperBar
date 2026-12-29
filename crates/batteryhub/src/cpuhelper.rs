@@ -277,7 +277,8 @@ impl Driver {
     /// None without the driver or without administrator rights.
     fn open() -> Option<Driver> {
         unsafe {
-            let handle = CreateFileW(w!("\\\\?\\GLOBALROOT\\Device\\PawnIO"), (GENERIC_READ | GENERIC_WRITE).0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None).ok()?;
+            let handle =
+                CreateFileW(w!("\\\\?\\GLOBALROOT\\Device\\PawnIO"), (GENERIC_READ | GENERIC_WRITE).0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None).ok()?;
             Some(Driver(Owned::new(handle)))
         }
     }

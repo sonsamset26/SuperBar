@@ -51,9 +51,7 @@ pub enum Reply {
 pub fn parse(r: &[u8]) -> Option<Reply> {
     match *r {
         [REPORT, HEADSET_OFF, ..] | [REPORT, CMD_BATTERY, _, STATUS_OFF, ..] => Some(Reply::Off),
-        [REPORT, CMD_BATTERY, level @ 0..=100, status, ..] => {
-            Some(Reply::Level(i32::from(level), matches!(status, 0x00 | 0x03), status == 0x04))
-        }
+        [REPORT, CMD_BATTERY, level @ 0..=100, status, ..] => Some(Reply::Level(i32::from(level), matches!(status, 0x00 | 0x03), status == 0x04)),
         _ => None,
     }
 }

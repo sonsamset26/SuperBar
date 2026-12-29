@@ -17,9 +17,7 @@ pub(super) const MODEL: Model = Model { matches, read, kind: DeviceKind::Earbuds
 
 fn matches(d: &Device) -> bool {
     let n = d.name.to_lowercase();
-    d.has(SERVICE)
-        || (n.contains("nothing") && (n.contains("ear") || n.contains("buds")))
-        || ["ear (", "ear 3a", "cmf buds"].iter().any(|s| n.contains(s))
+    d.has(SERVICE) || (n.contains("nothing") && (n.contains("ear") || n.contains("buds"))) || ["ear (", "ear 3a", "cmf buds"].iter().any(|s| n.contains(s))
 }
 
 fn crc(data: &[u8]) -> u16 {

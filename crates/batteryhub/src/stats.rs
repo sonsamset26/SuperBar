@@ -477,14 +477,16 @@ mod tests {
 
     #[test]
     fn full_without_a_charging_bit_completes_the_same_charge_session() {
-        let readings = |full_flags| [
-            p(0, 80, START | CHARGING),
-            p(10, 90, CHARGING),
-            p(20, 100, full_flags),
-            p(30, 100, full_flags),
-            p(40, 100, 0), // unplugged, still at 100%
-            p(50, 98, 0),
-        ];
+        let readings = |full_flags| {
+            [
+                p(0, 80, START | CHARGING),
+                p(10, 90, CHARGING),
+                p(20, 100, full_flags),
+                p(30, 100, full_flags),
+                p(40, 100, 0), // unplugged, still at 100%
+                p(50, 98, 0),
+            ]
+        };
         let stats = compute(&readings(FULL), None);
         assert_eq!(stats, compute(&readings(CHARGING | FULL), None));
         assert_eq!(stats.charges, [Session { start: 0, end: 1200, from: 80, to: 100, completed: true }]);
@@ -578,16 +580,7 @@ mod tests {
     #[test]
     fn unflagged_charge_mid_stretch_splits_cleanly() {
         // Continuous stretch: 90 % -> 100 % (placed in case without CHARGING flag) -> 90..60 %.
-        let pts = [
-            p(0, 90, START),
-            p(38, 90, 0),
-            p(41, 100, 0),
-            p(77, 100, 0),
-            p(90, 90, 0),
-            p(140, 80, 0),
-            p(200, 70, 0),
-            p(260, 60, 0),
-        ];
+        let pts = [p(0, 90, START), p(38, 90, 0), p(41, 100, 0), p(77, 100, 0), p(90, 90, 0), p(140, 80, 0), p(200, 70, 0), p(260, 60, 0)];
         let st = compute(&pts, Some((60, false)));
         assert_eq!(st.charges.len(), 1);
         assert!(st.charges[0].completed);

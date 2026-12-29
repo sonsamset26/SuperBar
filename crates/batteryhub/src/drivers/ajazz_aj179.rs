@@ -81,14 +81,7 @@ fn read(c: &HidColl) -> Option<(Info, Option<&'static str>)> {
 }
 
 fn status(info: Info, name: &str) -> DeviceStatus {
-    let base = DeviceStatus {
-        name: name.into(),
-        kind: DeviceKind::Mouse,
-        via: "2.4 GHz receiver".into(),
-        hw: Some((VID, PID)),
-        grace_sec: 1800,
-        ..Default::default()
-    };
+    let base = DeviceStatus { name: name.into(), kind: DeviceKind::Mouse, via: "2.4 GHz receiver".into(), hw: Some((VID, PID)), grace_sec: 1800, ..Default::default() };
     match info {
         Info::Battery(percent, charging, full) => DeviceStatus { percent, charging, full, ..base },
         Info::Away => DeviceStatus { asleep: true, ..base },

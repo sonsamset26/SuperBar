@@ -75,12 +75,7 @@ unsafe fn is_endpoint(dev: &windows::Win32::Media::Audio::IMMDevice, name_part: 
     }
 }
 
-fn match_endpoint(
-    cache: &mut HashMap<String, bool>,
-    id: &str,
-    name_part: &str,
-    read_name: impl FnOnce() -> Option<String>,
-) -> Option<bool> {
+fn match_endpoint(cache: &mut HashMap<String, bool>, id: &str, name_part: &str, read_name: impl FnOnce() -> Option<String>) -> Option<bool> {
     let key = format!("{name_part}|{id}");
     if let Some(&known) = cache.get(&key) {
         return Some(known);

@@ -20,14 +20,7 @@ fn decode(report: &[u8]) -> Option<i32> {
 fn listen(ctx: &mut PollContext, timeout_ms: u64) {
     ctx.poll_receivers(VID, PID, "leobog:gm5-se", battery_collection, |c| {
         let percent = HidDev::open_read_only(c)?.listen(timeout_ms, decode)?;
-        Some(DeviceStatus {
-            name: "LEOBOG GM5 SE".into(),
-            kind: DeviceKind::Mouse,
-            via: "2.4 GHz receiver".into(),
-            hw: Some((VID, PID)),
-            percent,
-            ..Default::default()
-        })
+        Some(DeviceStatus { name: "LEOBOG GM5 SE".into(), kind: DeviceKind::Mouse, via: "2.4 GHz receiver".into(), hw: Some((VID, PID)), percent, ..Default::default() })
     });
 }
 
@@ -51,12 +44,7 @@ mod tests {
     fn selects_only_the_captured_input_collection() {
         let battery = HidColl { iface: 2, usage_page: 0xFF05, usage_id: 1, input_len: 9, ..Default::default() };
         assert!(battery_collection(&battery));
-        for other in [
-            HidColl { iface: 1, ..battery.clone() },
-            HidColl { usage_page: 0xFF00, ..battery.clone() },
-            HidColl { usage_id: 2, ..battery.clone() },
-            HidColl { input_len: 8, ..battery },
-        ] {
+        for other in [HidColl { iface: 1, ..battery.clone() }, HidColl { usage_page: 0xFF00, ..battery.clone() }, HidColl { usage_id: 2, ..battery.clone() }, HidColl { input_len: 8, ..battery }] {
             assert!(!battery_collection(&other));
         }
     }

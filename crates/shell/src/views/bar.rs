@@ -703,7 +703,13 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                             f.icon(g::BOLT, 11.0, col);
                         }
                         f.step(3.5);
-                        let num_col = if d.asleep { c.dim } else if d.percent >= 0 && d.percent <= 25 { col } else { c.text };
+                        let num_col = if d.asleep {
+                            c.dim
+                        } else if d.percent >= 0 && d.percent <= 25 {
+                            col
+                        } else {
+                            c.text
+                        };
                         f.text(&short, if f.down { 11.0 } else { 12.5 }, 600, num_col);
                     });
                 }

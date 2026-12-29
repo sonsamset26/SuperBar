@@ -88,15 +88,7 @@ pub fn poll(ctx: &mut PollContext) {
     }
     let colls = ctx.find(VID, PID, |c| c.page() == 0xFF00 && c.usage() == 0x0001 && c.feat_len() as usize == LEN);
     let Some(reading) = colls.iter().find_map(read) else { return };
-    let base = DeviceStatus {
-        key: "piao:1014".into(),
-        name: "IPI PIAO".into(),
-        kind: DeviceKind::Mouse,
-        via: "2.4 GHz receiver".into(),
-        hw: Some((VID, PID)),
-        grace_sec: 600,
-        ..Default::default()
-    };
+    let base = DeviceStatus { key: "piao:1014".into(), name: "IPI PIAO".into(), kind: DeviceKind::Mouse, via: "2.4 GHz receiver".into(), hw: Some((VID, PID)), grace_sec: 600, ..Default::default() };
     let s = match reading {
         Reading::Battery(percent, charging) => DeviceStatus { percent, charging, ..base },
         Reading::Asleep => DeviceStatus { asleep: true, ..base },

@@ -75,15 +75,7 @@ pub fn poll(ctx: &mut PollContext) {
         }
         let colls = ctx.find(VID, pid, |c| c.page() == 0xFF07 && c.usage() == 0x0222 && c.out_len() >= 64 && c.in_len() >= 64);
         let Some(reading) = colls.iter().find_map(read) else { continue };
-        let base = DeviceStatus {
-            key: key.into(),
-            name: name.into(),
-            kind: DeviceKind::Headset,
-            via: "2.4 GHz receiver".into(),
-            hw: Some((VID, pid)),
-            grace_sec: 1800,
-            ..Default::default()
-        };
+        let base = DeviceStatus { key: key.into(), name: name.into(), kind: DeviceKind::Headset, via: "2.4 GHz receiver".into(), hw: Some((VID, pid)), grace_sec: 1800, ..Default::default() };
         let s = match reading {
             Reading::Level(level, charging) => DeviceStatus { percent: level, charging, ..base },
             Reading::Off => DeviceStatus { asleep: true, ..base },

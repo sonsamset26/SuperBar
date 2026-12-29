@@ -139,10 +139,10 @@ const PRODUCTS: [Product; 103] = [
     // big-endian on the receiver; the cable shares the group. Not tried on hardware here.
     p(0x3554, 0xFB16, "Lofree Hypace", "lofree-hypace", false),
     p(0x3554, 0xFB14, "Lofree Hypace", "lofree-hypace", true),
-    p(0x3554, 0xF55D, "Redragon mouse", "f55d", false), // #655, #656
-    p(0x3554, 0xFB3F, "IO Aurora Pro", "fb3f", false), // #626, #673
-    p(0x3554, 0xFB50, "VGN DragonFly F1 SE", "fb50", false), // #701
-    p(0x3554, 0xFB5C, "Kreo Anzu", "fb5c", false), // #739
+    p(0x3554, 0xF55D, "Redragon mouse", "f55d", false),         // #655, #656
+    p(0x3554, 0xFB3F, "IO Aurora Pro", "fb3f", false),          // #626, #673
+    p(0x3554, 0xFB50, "VGN DragonFly F1 SE", "fb50", false),    // #701
+    p(0x3554, 0xFB5C, "Kreo Anzu", "fb5c", false),              // #739
     p(0x3554, 0xF503, "VGN / ATK Dragonfly F1", "f503", false), // #298, #711, #722
     p(0x3554, 0xF5E4, "Monka mouse", "f5e4", false),
     p(0x379A, 0x3328, "HATOR Quasar 3 PRO", "quasar3pro", false),
@@ -163,8 +163,8 @@ const PRODUCTS: [Product; 103] = [
     // Not confirmed on these ids either: reported with the CompX receivers' collections.
     p(0x379A, 0x0CF0, "HATOR Quasar 3WL", "quasar3wl", false),
     p(0x260D, 0x1156, "DAREU CM610 MAX", "cm610max", false), // #926
-    p(0x260D, 0x1115, "DAREU A950 PRO", "a950pro", false), // #1027, both queries sent by its owner
-    p(0x260D, 0x1261, "DAREU AE6 V2", "ae6v2", false), // #927
+    p(0x260D, 0x1115, "DAREU A950 PRO", "a950pro", false),   // #1027, both queries sent by its owner
+    p(0x260D, 0x1261, "DAREU AE6 V2", "ae6v2", false),       // #927
     // MpandaMouse 4K (#856): read by the original C++ BatteryHub, as its reporter confirms there.
     p(0x3554, 0xF5AC, "MpandaMouse 4K", "f5ac", false),
     // Read by the original C++ BatteryHub 1.1.1 on these same frames: Lunacy One and the AJ179 V2
@@ -210,8 +210,8 @@ const PRODUCTS: [Product; 103] = [
     p(0x3710, 0x5504, "Pulsar wireless mouse", "pulsar-5504", false),
     p(0x3738, 0x00B0, "ENDORFY LIV Wireless", "liv", false),
     p(0x379A, 0x3308, "HATOR Quasar 3UL", "quasar3ul", false),
-    p(0x3554, 0xF520, "Teevo Terra Pro", "f520", false), // #1144, same collections; unconfirmed
-    p(0x3554, 0xF548, "GravaStar Mercury M1 Pro", "f548", false), // same collections (#509, Discord)
+    p(0x3554, 0xF520, "Teevo Terra Pro", "f520", false),           // #1144, same collections; unconfirmed
+    p(0x3554, 0xF548, "GravaStar Mercury M1 Pro", "f548", false),  // same collections (#509, Discord)
     p(0x379A, 0x3608, "Stellar wireless mouse", "stellar", false), // same collections (Discord)
 ];
 
@@ -280,9 +280,7 @@ enum Reading {
 
 fn read(c: &HidColl) -> Option<Reading> {
     let d = HidDev::open(c)?;
-    if (c.vid, c.pid) == A950GM_RECEIVER
-        && (!d.supports_io_report(REPORT) || query(&d, &request_with_selector(CMD_DEVICE_INFO, 8), parse_a950gm_identity) != Some(true))
-    {
+    if (c.vid, c.pid) == A950GM_RECEIVER && (!d.supports_io_report(REPORT) || query(&d, &request_with_selector(CMD_DEVICE_INFO, 8), parse_a950gm_identity) != Some(true)) {
         return None;
     }
     let linked = query(&d, &request(CMD_STATUS), parse_status);
@@ -357,8 +355,7 @@ fn battery_collection(vid: u16, c: &HidColl) -> bool {
 }
 
 fn product_collection(prod: &Product, c: &HidColl, product_string: impl FnOnce(&HidColl) -> String) -> bool {
-    battery_collection(prod.vid, c)
-        && ((prod.vid, prod.pid) != EWEADN_S9_CABLE || product_string(c).trim().eq_ignore_ascii_case(prod.name))
+    battery_collection(prod.vid, c) && ((prod.vid, prod.pid) != EWEADN_S9_CABLE || product_string(c).trim().eq_ignore_ascii_case(prod.name))
 }
 
 pub fn poll(ctx: &mut PollContext) {
@@ -527,16 +524,7 @@ mod tests {
         assert_eq!(key(prod), "compx:darkproject-me5");
         assert!(!prod.cable);
         assert!(!PRODUCTS.iter().any(|p| p.vid == 0x3554 && matches!(p.pid, 0xF5B9 | 0xFB2D)));
-        let coll = HidColl {
-            vid: prod.vid,
-            pid: prod.pid,
-            iface: 1,
-            usage_page: 0xFF02,
-            usage_id: 0x0002,
-            input_len: 17,
-            output_len: 17,
-            ..Default::default()
-        };
+        let coll = HidColl { vid: prod.vid, pid: prod.pid, iface: 1, usage_page: 0xFF02, usage_id: 0x0002, input_len: 17, output_len: 17, ..Default::default() };
         assert!(battery_collection(prod.vid, &coll));
         assert!(!battery_collection(prod.vid, &HidColl { iface: 2, ..coll.clone() }));
         assert!(!battery_collection(prod.vid, &HidColl { usage_page: 0xFF06, ..coll.clone() }));
@@ -558,16 +546,7 @@ mod tests {
     fn eweadn_s9_cable_uses_its_verified_channel_and_own_key() {
         let cable = PRODUCTS.iter().find(|p| (p.vid, p.pid) == EWEADN_S9_CABLE).unwrap();
         let receiver = PRODUCTS.iter().find(|p| p.vid == cable.vid && p.pid == 0xF517).unwrap();
-        let coll = HidColl {
-            vid: cable.vid,
-            pid: cable.pid,
-            iface: 1,
-            usage_page: 0xFF02,
-            usage_id: 0x0002,
-            input_len: 17,
-            output_len: 17,
-            ..Default::default()
-        };
+        let coll = HidColl { vid: cable.vid, pid: cable.pid, iface: 1, usage_page: 0xFF02, usage_id: 0x0002, input_len: 17, output_len: 17, ..Default::default() };
         assert!(product_collection(cable, &coll, |_| "EWEADN S9Ultra V2".into()));
         assert!(!product_collection(cable, &coll, |_| "EWEADN Z7".into()));
         assert!(!product_collection(cable, &HidColl { iface: 2, ..coll }, |_| panic!("wrong interface")));
@@ -581,8 +560,7 @@ mod tests {
 
     #[test]
     fn pulsar_uses_only_its_validated_battery_collection() {
-        let coll =
-            |iface, page, usage| HidColl { iface, usage_page: page, usage_id: usage, input_len: LEN as u16, output_len: LEN as u16, ..Default::default() };
+        let coll = |iface, page, usage| HidColl { iface, usage_page: page, usage_id: usage, input_len: LEN as u16, output_len: LEN as u16, ..Default::default() };
         assert!(battery_collection(0x3710, &coll(1, 0xFF02, 0x0002)));
         assert!(!battery_collection(0x3710, &coll(2, 0xFF02, 0x0002)));
         assert!(!battery_collection(0x3710, &coll(1, 0xFF03, 0x0002)));
@@ -599,26 +577,12 @@ mod tests {
         let mut ctx = PollContext::default();
         ctx.colls.push(HidColl { vid: receiver.vid, pid: receiver.pid, ..Default::default() });
         ctx.add(
-            DeviceStatus {
-                key: key(receiver),
-                name: receiver.name.into(),
-                percent: 95,
-                charging: false,
-                via: "2.4 GHz receiver".into(),
-                hw: Some((receiver.vid, receiver.pid)),
-                ..Default::default()
-            },
+            DeviceStatus { key: key(receiver), name: receiver.name.into(), percent: 95, charging: false, via: "2.4 GHz receiver".into(), hw: Some((receiver.vid, receiver.pid)), ..Default::default() },
             receiver.vid,
             receiver.pid,
         );
         assert_eq!(presence_anchor(&ctx, cable, cable.vid, cable.pid), (receiver.vid, receiver.pid));
-        add_or_merge(
-            &mut ctx,
-            DeviceStatus { key: key(cable), name: cable.name.into(), percent: 95, charging: true, via: "USB cable".into(), ..Default::default() },
-            cable,
-            cable.vid,
-            cable.pid,
-        );
+        add_or_merge(&mut ctx, DeviceStatus { key: key(cable), name: cable.name.into(), percent: 95, charging: true, via: "USB cable".into(), ..Default::default() }, cable, cable.vid, cable.pid);
         assert_eq!(ctx.out.len(), 1);
         assert_eq!(ctx.out[0].key, "compx:pulsar-xs1");
         assert_eq!(ctx.out[0].via, "USB cable");

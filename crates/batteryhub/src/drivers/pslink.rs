@@ -44,15 +44,8 @@ pub fn poll(ctx: &mut PollContext) {
     }
     let colls = ctx.find(VID, PID, |c| c.page() == 0xFF01 && c.usage() == 0x0020 && c.feat_len() >= 64);
     let Some(found) = colls.iter().find_map(read) else { return };
-    let base = DeviceStatus {
-        key: "pslink:0ecc".into(),
-        name: "PULSE Explore".into(),
-        kind: DeviceKind::Headset,
-        via: "2.4 GHz dongle".into(),
-        hw: Some((VID, PID)),
-        grace_sec: 180,
-        ..Default::default()
-    };
+    let base =
+        DeviceStatus { key: "pslink:0ecc".into(), name: "PULSE Explore".into(), kind: DeviceKind::Headset, via: "2.4 GHz dongle".into(), hw: Some((VID, PID)), grace_sec: 180, ..Default::default() };
     let s = match found {
         Some((left, right)) => DeviceStatus { percent: left.min(right), detail: format!("L {left}%, R {right}%"), ..base },
         None => DeviceStatus { connected: false, ..base },

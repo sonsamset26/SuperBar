@@ -318,12 +318,8 @@ impl History {
             i += 4;
             let Some(raw) = n.checked_mul(6).and_then(|len| b.get(i..i + len)) else { break };
             i += n * 6;
-            let mut pts: Vec<Point> = raw
-                .as_chunks::<6>()
-                .0
-                .iter()
-                .map(|c| Point { t: u32::from_le_bytes([c[0], c[1], c[2], c[3]]) as u64, level: c[4].min(100), flags: c[5] & (CHARGING | START | FULL) })
-                .collect();
+            let mut pts: Vec<Point> =
+                raw.as_chunks::<6>().0.iter().map(|c| Point { t: u32::from_le_bytes([c[0], c[1], c[2], c[3]]) as u64, level: c[4].min(100), flags: c[5] & (CHARGING | START | FULL) }).collect();
             // Out-of-order points (a clock set back) would break the charts: keep time order.
             pts.dedup_by(|b, a| b.t < a.t);
             if !pts.is_empty() {
@@ -464,12 +460,7 @@ impl HistoryWriter {
         self.start_write(history, move |data| write_atomic(&path, &data), notify)
     }
 
-    fn start_write(
-        &mut self,
-        history: &History,
-        write: impl FnOnce(Vec<u8>) -> std::io::Result<()> + Send + 'static,
-        notify: impl FnOnce() + Send + 'static,
-    ) -> bool {
+    fn start_write(&mut self, history: &History, write: impl FnOnce(Vec<u8>) -> std::io::Result<()> + Send + 'static, notify: impl FnOnce() + Send + 'static) -> bool {
         if self.pending.is_some() || !history.is_dirty() {
             return false;
         }
@@ -698,12 +689,7 @@ mod tests {
         assert!(!h.merge_series("2g", "2g", GAP));
         assert!(h.points("bt").is_empty() && h.points("bt#L").is_empty());
         let p = h.points("2g");
-        assert_eq!(p.iter().map(|p| (p.t, p.level, p.starts())).collect::<Vec<_>>(), vec![
-            (0, 50, true),
-            (30, 48, false),
-            (60, 49, false),
-            (2000, 47, true),
-        ]);
+        assert_eq!(p.iter().map(|p| (p.t, p.level, p.starts())).collect::<Vec<_>>(), vec![(0, 50, true), (30, 48, false), (60, 49, false), (2000, 47, true),]);
         assert!(p[3].charging());
         let l = h.points("2g#L");
         assert_eq!(l.iter().map(|p| (p.t, p.starts())).collect::<Vec<_>>(), vec![(0, true), (100, false)]);
@@ -906,10 +892,14 @@ mod tests {
         history.record("mouse", 100, 80, false, false, GAP);
         let (release, blocked) = std::sync::mpsc::channel();
         let old_path = path.clone();
-        assert!(writer.start_write(&history, move |data| {
-            blocked.recv().unwrap();
-            write_atomic(&old_path, &data)
-        }, || {}));
+        assert!(writer.start_write(
+            &history,
+            move |data| {
+                blocked.recv().unwrap();
+                write_atomic(&old_path, &data)
+            },
+            || {}
+        ));
 
         assert!(history.record("mouse", 90, 75, false, false, GAP));
         release.send(()).unwrap();

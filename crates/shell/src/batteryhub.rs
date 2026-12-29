@@ -159,12 +159,7 @@ pub fn start(post: Post<Snapshot>, host_hwnd: isize) -> Sender<Cmd> {
         };
 
         let dashboard_list = |tracked: &HashMap<String, Tracked>, order: &[String], hidden: &HashSet<String>| -> Vec<(DeviceStatus, String)> {
-            order
-                .iter()
-                .filter(|k| !hidden.contains(*k))
-                .filter_map(|k| tracked.get(k))
-                .map(|t| (t.status.clone(), t.reported.clone()))
-                .collect()
+            order.iter().filter(|k| !hidden.contains(*k)).filter_map(|k| tracked.get(k)).map(|t| (t.status.clone(), t.reported.clone())).collect()
         };
 
         let run_poll = |history: &mut History, tracked: &mut HashMap<String, Tracked>, order: &mut Vec<String>| {
@@ -223,12 +218,7 @@ pub fn start(post: Post<Snapshot>, host_hwnd: isize) -> Sender<Cmd> {
                 dashboard::send_statuses(sender_hwnd, dashboard_list(tracked, order, &hidden));
             }
 
-            let devices = order
-                .iter()
-                .filter(|k| !hidden.contains(*k))
-                .filter_map(|k| tracked.get(k))
-                .map(|t| build_device(&t.status, history, now_secs))
-                .collect();
+            let devices = order.iter().filter(|k| !hidden.contains(*k)).filter_map(|k| tracked.get(k)).map(|t| build_device(&t.status, history, now_secs)).collect();
 
             post(Snapshot { devices, scanning: false });
         };
@@ -409,11 +399,7 @@ mod tests {
     #[test]
     fn samples_24h_chart_cleanly() {
         let now = 1_700_000_000;
-        let pts = vec![
-            Point { t: now - 3600, level: 80, flags: 0 },
-            Point { t: now - 1800, level: 75, flags: 0 },
-            Point { t: now, level: 70, flags: 0 },
-        ];
+        let pts = vec![Point { t: now - 3600, level: 80, flags: 0 }, Point { t: now - 1800, level: 75, flags: 0 }, Point { t: now, level: 70, flags: 0 }];
         let c = sample_chart(&pts, now);
         assert_eq!(c.len(), CHART_POINTS);
         assert!((c[0] - 0.80).abs() < 0.01);

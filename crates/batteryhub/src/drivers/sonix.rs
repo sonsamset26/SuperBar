@@ -121,8 +121,7 @@ pub fn info_requests() -> [[u8; LEN + 1]; 3] {
 
 /// `(level, on external power)` from `55 10 18 00 00 ..`: byte 25 level, byte 26 1 / 2 on power.
 pub fn parse_info(r: &[u8]) -> Option<(i32, bool)> {
-    (r.len() > 26 && r[..2] == [0x55, 0x10] && r[2] >= 19 && r[3..5] == [0, 0] && (1..=100).contains(&r[25]))
-        .then(|| (r[25] as i32, matches!(r[26], 1 | 2)))
+    (r.len() > 26 && r[..2] == [0x55, 0x10] && r[2] >= 19 && r[3..5] == [0, 0] && (1..=100).contains(&r[25])).then(|| (r[25] as i32, matches!(r[26], 1 | 2)))
 }
 
 fn query(d: &HidDev) -> Option<u8> {
@@ -188,16 +187,10 @@ fn poll_info_only(ctx: &mut PollContext) {
         if ctx.is_claimed(0x0C45, pid) {
             continue;
         }
-        let colls = ctx.find(0x0C45, pid, |c| {
-            c.iface == 3 && c.page() == 0xFF60 && c.usage() == 0x0061 && matches!(c.out_len(), 33 | 65) && c.in_len() == c.out_len()
-        });
+        let colls = ctx.find(0x0C45, pid, |c| c.iface == 3 && c.page() == 0xFF60 && c.usage() == 0x0061 && matches!(c.out_len(), 33 | 65) && c.in_len() == c.out_len());
         let found = colls.iter().find_map(|c| {
             let d = HidDev::open(c)?;
-            let reading = if c.out_len() == 33 {
-                read_info(&d)
-            } else {
-                d.ask(&info_request_long(), REPLY_MS, parse_info).map(|(level, power)| (level as u8, power))
-            };
+            let reading = if c.out_len() == 33 { read_info(&d) } else { d.ask(&info_request_long(), REPLY_MS, parse_info).map(|(level, power)| (level as u8, power)) };
             reading.map(|r| (c, r))
         });
         let Some((c, (level, charging))) = found else { continue };
@@ -222,9 +215,7 @@ pub fn poll(ctx: &mut PollContext) {
         if ctx.is_claimed(vid, pid) {
             continue;
         }
-        let colls = ctx.find(vid, pid, |c| {
-            (iface < 0 || c.iface == iface) && c.page() == 0xFF60 && c.usage() == 0x0061 && c.out_len() as usize == LEN + 1 && c.in_len() as usize == LEN + 1
-        });
+        let colls = ctx.find(vid, pid, |c| (iface < 0 || c.iface == iface) && c.page() == 0xFF60 && c.usage() == 0x0061 && c.out_len() as usize == LEN + 1 && c.in_len() as usize == LEN + 1);
         let Some((c, (level, charging))) = colls.iter().find_map(|c| read(c).map(|l| (c, l))) else { continue };
         let base = DeviceStatus {
             key: format!("sonix:{}:{}", hex4(vid), hex4(pid)),

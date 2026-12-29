@@ -13,13 +13,7 @@ fn write_read(d: &HidDev, req: &[u8], timeout_ms: u32) -> Option<Vec<u8>> {
 }
 
 fn headset(pid: u16, name: &str) -> DeviceStatus {
-    DeviceStatus {
-        key: format!("steelseries:{}", hex4(pid)),
-        name: name.into(),
-        kind: DeviceKind::Headset,
-        via: "2.4 GHz receiver".into(),
-        ..Default::default()
-    }
+    DeviceStatus { key: format!("steelseries:{}", hex4(pid)), name: name.into(), kind: DeviceKind::Headset, via: "2.4 GHz receiver".into(), ..Default::default() }
 }
 
 fn mouse(pid: u16, name: &str, wired: bool) -> DeviceStatus {
@@ -366,8 +360,8 @@ fn models() -> Vec<(Vec<u16>, AcceptFn, PollFn)> {
         (vec![0x2290, 0x2244, 0x2270], page_ffc0, nova_pro_omni),
         (
             vec![
-                0x220E, 0x2212, 0x2216, 0x2236, 0x2269, 0x226D, 0x2232, 0x2253, 0x230A, 0x2317, 0x2202, 0x22A1, 0x227E, 0x2206, 0x2258, 0x229E, 0x22AD, 0x223A, 0x22A9,
-                0x227A, 0x22A4, 0x22A5, 0x220A, 0x22A7, 0x22AB,
+                0x220E, 0x2212, 0x2216, 0x2236, 0x2269, 0x226D, 0x2232, 0x2253, 0x230A, 0x2317, 0x2202, 0x22A1, 0x227E, 0x2206, 0x2258, 0x229E, 0x22AD, 0x223A, 0x22A9, 0x227A, 0x22A4, 0x22A5, 0x220A,
+                0x22A7, 0x22AB,
             ],
             page_ffc0,
             nova_family,

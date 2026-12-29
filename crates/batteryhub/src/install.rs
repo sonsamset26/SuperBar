@@ -7,9 +7,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS};
-use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IPersistFile,
-};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IPersistFile};
 use windows::Win32::System::Registry::*;
 pub use windows::Win32::System::Registry::{HKEY_CURRENT_USER as HKCU, HKEY_LOCAL_MACHINE as HKLM};
 use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, IShellLinkW, KF_FLAG_DEFAULT, SHGetKnownFolderPath, ShellLink};
@@ -54,8 +52,7 @@ fn run_entry_enabled(exe: &std::path::Path, command: &str, approval: Option<&[u8
     let command = command.trim().to_lowercase();
     let path = exe.to_string_lossy().to_lowercase();
     // Both setup and the widget quote the executable. Also accept unquoted paths and launch arguments.
-    command.strip_prefix(&format!("\"{path}\"")).or_else(|| command.strip_prefix(&path))
-        .is_some_and(|args| args.is_empty() || args.starts_with(char::is_whitespace))
+    command.strip_prefix(&format!("\"{path}\"")).or_else(|| command.strip_prefix(&path)).is_some_and(|args| args.is_empty() || args.starts_with(char::is_whitespace))
 }
 
 /// "v1.0" for this build's version "1.0.0".
@@ -260,9 +257,7 @@ impl Key {
             let mut name_len = name.len() as u32;
             let mut ty = 0u32;
             let mut data_len = data.len() as u32;
-            let r = unsafe {
-                RegEnumValueW(self.0, i, Some(PWSTR(name.as_mut_ptr())), &mut name_len, None, Some(&mut ty), Some(data.as_mut_ptr()), Some(&mut data_len))
-            };
+            let r = unsafe { RegEnumValueW(self.0, i, Some(PWSTR(name.as_mut_ptr())), &mut name_len, None, Some(&mut ty), Some(data.as_mut_ptr()), Some(&mut data_len)) };
             if r == ERROR_MORE_DATA && name.len() < 1 << 16 {
                 // Changed since the size query: grow and read this index again.
                 name.resize(name.len() * 2 + 64, 0);
@@ -437,10 +432,7 @@ pub fn processes_running(exe: &std::path::Path) -> Vec<u32> {
         while more {
             // Cheap filter by file name first; the full path decides.
             let pid = e.th32ProcessID;
-            if pid != std::process::id()
-                && crate::util::from_wide(&e.szExeFile).to_lowercase() == name
-                && process_image(pid).is_some_and(|p| same_path(&p, exe))
-            {
+            if pid != std::process::id() && crate::util::from_wide(&e.szExeFile).to_lowercase() == name && process_image(pid).is_some_and(|p| same_path(&p, exe)) {
                 out.push(pid);
             }
             more = Process32NextW(snap, &mut e).is_ok();
@@ -451,9 +443,7 @@ pub fn processes_running(exe: &std::path::Path) -> Vec<u32> {
 }
 
 fn terminate(pid: u32, exe: &std::path::Path) -> bool {
-    use windows::Win32::System::Threading::{
-        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
-    };
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject};
     unsafe {
         let rights = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | PROCESS_SYNCHRONIZE;
         let Ok(h) = OpenProcess(rights, false, pid) else { return false };
@@ -467,12 +457,7 @@ fn terminate(pid: u32, exe: &std::path::Path) -> bool {
     }
 }
 
-fn act_on_matching_process<H: Copy>(
-    handle: H,
-    exe: &std::path::Path,
-    image: impl FnOnce(H) -> Option<PathBuf>,
-    action: impl FnOnce(H) -> bool,
-) -> bool {
+fn act_on_matching_process<H: Copy>(handle: H, exe: &std::path::Path, image: impl FnOnce(H) -> Option<PathBuf>, action: impl FnOnce(H) -> bool) -> bool {
     image(handle).is_some_and(|path| same_path(&path, exe)) && action(handle)
 }
 
@@ -742,11 +727,16 @@ mod safety_tests {
         let path = std::path::Path::new(r"C:\BatteryHub\taskbar.exe");
         let current = std::cell::Cell::new(1);
         let handle = current.get();
-        assert!(act_on_matching_process(handle, path, |same_handle| {
-            assert_eq!(same_handle, 1);
-            current.set(2); // the numerical PID now resolves to a different process
-            Some(path.to_path_buf())
-        }, |same_handle| same_handle == 1 && current.get() == 2));
+        assert!(act_on_matching_process(
+            handle,
+            path,
+            |same_handle| {
+                assert_eq!(same_handle, 1);
+                current.set(2); // the numerical PID now resolves to a different process
+                Some(path.to_path_buf())
+            },
+            |same_handle| same_handle == 1 && current.get() == 2
+        ));
         assert!(!act_on_matching_process(current.get(), path, |_| Some(PathBuf::from(r"C:\Other\taskbar.exe")), |_| panic!("wrong program")));
         assert!(!act_on_matching_process(current.get(), path, |_| None, |_| panic!("image is unconfirmed")));
     }

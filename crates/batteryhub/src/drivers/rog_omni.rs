@@ -245,8 +245,7 @@ pub fn poll(ctx: &mut PollContext) {
             found.extend(status(base, a));
         }
         crate::util::debug_log(|| {
-            let ids: Vec<String> =
-                pids.iter().map(|p| format!("{p:04X}{}", if mouse_name(*p).or(keyboard_name(*p)).is_some() { "" } else { " (unknown, not read)" })).collect();
+            let ids: Vec<String> = pids.iter().map(|p| format!("{p:04X}{}", if mouse_name(*p).or(keyboard_name(*p)).is_some() { "" } else { " (unknown, not read)" })).collect();
             format!("ROG OMNI receiver: paired {}", ids.join(", "))
         });
     }

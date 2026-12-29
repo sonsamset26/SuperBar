@@ -68,14 +68,7 @@ pub fn poll(ctx: &mut PollContext) {
             continue;
         }
         let Some(d) = HidDev::open(first) else { continue };
-        let base = DeviceStatus {
-            key: key.into(),
-            name: name.into(),
-            kind: DeviceKind::Headset,
-            via: "2.4 GHz receiver".into(),
-            hw: Some((vid, pid)),
-            ..Default::default()
-        };
+        let base = DeviceStatus { key: key.into(), name: name.into(), kind: DeviceKind::Headset, via: "2.4 GHz receiver".into(), hw: Some((vid, pid)), ..Default::default() };
         let reply = d.ask(&[0x55, 0x65, 0x01], REPLY_MS, parse);
         if needs_reply {
             let mut guard = HEARD.lock().unwrap_or_else(|e| e.into_inner());

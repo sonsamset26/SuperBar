@@ -369,8 +369,7 @@ impl DeviceStatus {
 }
 
 /// Detail texts of the Phone Link reading (drivers/bluetooth/phone_link.rs).
-pub const PHONE_LINK_TEXTS: [&str; 3] =
-    [n_("Phone Link"), n_("Phone Link: waiting for sync"), n_("Phone Link: reading from {minutes} min ago")];
+pub const PHONE_LINK_TEXTS: [&str; 3] = [n_("Phone Link"), n_("Phone Link: waiting for sync"), n_("Phone Link: reading from {minutes} min ago")];
 
 /// Connection names drivers use, translated where they are shown.
 pub const CONNECTIONS: [&str; 10] = [
@@ -427,14 +426,7 @@ impl PollContext {
     }
 
     /// Reads one status per physical receiver before claiming the product from fallback drivers.
-    pub(crate) fn poll_receivers(
-        &mut self,
-        vid: u16,
-        pid: u16,
-        legacy_key: &'static str,
-        matches: impl Fn(&HidColl) -> bool,
-        read: impl FnMut(&HidColl) -> Option<DeviceStatus>,
-    ) {
+    pub(crate) fn poll_receivers(&mut self, vid: u16, pid: u16, legacy_key: &'static str, matches: impl Fn(&HidColl) -> bool, read: impl FnMut(&HidColl) -> Option<DeviceStatus>) {
         if self.is_claimed(vid, pid) {
             return;
         }
@@ -461,12 +453,7 @@ fn receiver_id(path: &str, container: Option<String>) -> String {
     format!("path:{}", instance.to_ascii_lowercase())
 }
 
-fn receiver_readings(
-    colls: &[HidColl],
-    legacy_key: &'static str,
-    container_of: impl Fn(&str) -> Option<String>,
-    mut read: impl FnMut(&HidColl) -> Option<DeviceStatus>,
-) -> Vec<DeviceStatus> {
+fn receiver_readings(colls: &[HidColl], legacy_key: &'static str, container_of: impl Fn(&str) -> Option<String>, mut read: impl FnMut(&HidColl) -> Option<DeviceStatus>) -> Vec<DeviceStatus> {
     let mut groups: BTreeMap<String, Vec<&HidColl>> = BTreeMap::new();
     for c in colls {
         groups.entry(receiver_id(&c.path, container_of(&c.path))).or_default().push(c);
@@ -518,12 +505,7 @@ struct HidCache {
 /// through the normal chain.
 const NEVER_TOUCH: [(u16, u16); 1] = [drivers::logitech_g435::ACB_PRODUCT];
 
-fn quick_poll_context(
-    ids: &[(u16, u16)],
-    colls: Vec<HidColl>,
-    ignored: &[(u16, u16)],
-    poll_acb: impl FnOnce(&mut PollContext),
-) -> PollContext {
+fn quick_poll_context(ids: &[(u16, u16)], colls: Vec<HidColl>, ignored: &[(u16, u16)], poll_acb: impl FnOnce(&mut PollContext)) -> PollContext {
     let colls = poll_collections(colls, ignored, |id| ids.contains(&id));
     let mut ctx = PollContext { colls, ..Default::default() };
     // The owner reads the protected dongle directly, even if the shared list is empty.
@@ -535,10 +517,13 @@ fn quick_poll_context(
 }
 
 fn poll_collections(colls: Vec<HidColl>, ignored: &[(u16, u16)], wanted: impl Fn((u16, u16)) -> bool) -> Vec<HidColl> {
-    colls.into_iter().filter(|c| {
-        let id = (c.vid, c.pid);
-        wanted(id) && !ignored.contains(&id) && !NEVER_TOUCH.contains(&id)
-    }).collect()
+    colls
+        .into_iter()
+        .filter(|c| {
+            let id = (c.vid, c.pid);
+            wanted(id) && !ignored.contains(&id) && !NEVER_TOUCH.contains(&id)
+        })
+        .collect()
 }
 
 fn hid_collections(rescan: bool) -> Vec<HidColl> {
@@ -801,11 +786,7 @@ pub fn hid_device_present(status: &DeviceStatus) -> bool {
     let Some(hw) = status.hw else { return false };
     let Some(receiver) = &status.receiver else { return hid_present(hw) };
     let cache = HID_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    cache.as_ref().is_some_and(|snapshot| {
-        snapshot.colls.iter().any(|c| {
-            (c.vid, c.pid) == hw && receiver_id(&c.path, drivers::sdi::container_of_interface(&c.path)) == receiver.id
-        })
-    })
+    cache.as_ref().is_some_and(|snapshot| snapshot.colls.iter().any(|c| (c.vid, c.pid) == hw && receiver_id(&c.path, drivers::sdi::container_of_interface(&c.path)) == receiver.id))
 }
 
 /// Queries every supported device, enumerating them first. Blocking (a second or two); call from a
@@ -1054,18 +1035,7 @@ fn poll_with(colls: Vec<HidColl>) -> Vec<DeviceStatus> {
 pub fn dump_hid_collections() -> String {
     let mut out = String::from("VID:PID    IF  UsagePg:Usage  In  Out Feat  Product\n");
     for c in hid::enum_hid() {
-        out += &format!(
-            "{:04X}:{:04X}  {:2}  {:04X}:{:04X}    {:3} {:3} {:3}   {}\n",
-            c.vid,
-            c.pid,
-            c.iface,
-            c.page(),
-            c.usage(),
-            c.in_len(),
-            c.out_len(),
-            c.feat_len(),
-            hid::product_string(&c)
-        );
+        out += &format!("{:04X}:{:04X}  {:2}  {:04X}:{:04X}    {:3} {:3} {:3}   {}\n", c.vid, c.pid, c.iface, c.page(), c.usage(), c.in_len(), c.out_len(), c.feat_len(), hid::product_string(&c));
     }
     out
 }
@@ -1101,12 +1071,7 @@ mod missing_tests {
             };
             Some(DeviceStatus { percent, ..Default::default() })
         };
-        let levels = |colls: &[HidColl]| {
-            receiver_readings(colls, "ajazz:5c2f", container, read)
-                .into_iter()
-                .map(|s| (s.key, s.percent, s.receiver.unwrap().only_receiver))
-                .collect::<Vec<_>>()
-        };
+        let levels = |colls: &[HidColl]| receiver_readings(colls, "ajazz:5c2f", container, read).into_iter().map(|s| (s.key, s.percent, s.receiver.unwrap().only_receiver)).collect::<Vec<_>>();
         let expected = vec![("ajazz:5c2f:container:a".into(), 25, false), ("ajazz:5c2f:container:b".into(), 75, false)];
         assert_eq!(levels(&colls), expected);
         colls.reverse();

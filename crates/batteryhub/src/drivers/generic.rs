@@ -4,8 +4,8 @@
 use std::ffi::c_void;
 
 use windows::Win32::Devices::HumanInterfaceDevice::{
-    HIDP_REPORT_TYPE, HIDP_STATUS_SUCCESS, HIDP_VALUE_CAPS, HidD_FreePreparsedData, HidD_GetFeature, HidD_GetInputReport, HidD_GetPreparsedData, HidP_Feature,
-    HidP_GetUsageValue, HidP_GetValueCaps, HidP_Input, PHIDP_PREPARSED_DATA,
+    HIDP_REPORT_TYPE, HIDP_STATUS_SUCCESS, HIDP_VALUE_CAPS, HidD_FreePreparsedData, HidD_GetFeature, HidD_GetInputReport, HidD_GetPreparsedData, HidP_Feature, HidP_GetUsageValue, HidP_GetValueCaps,
+    HidP_Input, PHIDP_PREPARSED_DATA,
 };
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
@@ -22,8 +22,7 @@ fn is_battery_usage(page: u16, usage: u16) -> bool {
 
 fn read_battery(c: &HidColl) -> Option<i32> {
     unsafe {
-        let h = CreateFileW(&HSTRING::from(c.path.as_str()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None)
-            .ok()?;
+        let h = CreateFileW(&HSTRING::from(c.path.as_str()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None).ok()?;
         let mut pp = PHIDP_PREPARSED_DATA::default();
         if !HidD_GetPreparsedData(h, &mut pp) {
             let _ = CloseHandle(h);
@@ -47,11 +46,7 @@ fn read_battery(c: &HidColl) -> Option<i32> {
                 }
                 let mut buf = vec![0u8; len as usize];
                 buf[0] = v.ReportID;
-                let got = if ty == HidP_Feature {
-                    HidD_GetFeature(h, buf.as_mut_ptr() as *mut c_void, len as u32)
-                } else {
-                    HidD_GetInputReport(h, buf.as_mut_ptr() as *mut c_void, len as u32)
-                };
+                let got = if ty == HidP_Feature { HidD_GetFeature(h, buf.as_mut_ptr() as *mut c_void, len as u32) } else { HidD_GetInputReport(h, buf.as_mut_ptr() as *mut c_void, len as u32) };
                 if !got {
                     continue;
                 }

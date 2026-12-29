@@ -16,8 +16,7 @@ use std::time::{Duration, Instant};
 use windows::Devices::Bluetooth::BluetoothCacheMode;
 use windows::Devices::Bluetooth::BluetoothLEDevice;
 use windows::Devices::Bluetooth::GenericAttributeProfile::{
-    GattCharacteristic, GattCharacteristicProperties, GattClientCharacteristicConfigurationDescriptorValue, GattCommunicationStatus, GattSession,
-    GattValueChangedEventArgs, GattWriteOption,
+    GattCharacteristic, GattCharacteristicProperties, GattClientCharacteristicConfigurationDescriptorValue, GattCommunicationStatus, GattSession, GattValueChangedEventArgs, GattWriteOption,
 };
 use windows::Foundation::TypedEventHandler;
 use windows::Storage::Streams::{DataReader, DataWriter, IBuffer};
@@ -86,11 +85,7 @@ fn decode(v: &[u8]) -> Option<(u16, &[u8])> {
 
 /// The battery answer among the notifications received so far; other ones are ignored.
 fn battery_reply(frames: &[Vec<u8>]) -> Option<Battery> {
-    frames
-        .iter()
-        .filter_map(|v| decode(v))
-        .filter(|(opcode, _)| matches!(*opcode, OP_BATTERY | OP_BATTERY_NOTIFY))
-        .find_map(|(_, payload)| battery(payload))
+    frames.iter().filter_map(|v| decode(v)).filter(|(opcode, _)| matches!(*opcode, OP_BATTERY | OP_BATTERY_NOTIFY)).find_map(|(_, payload)| battery(payload))
 }
 
 /// The RFCOMM envelope: "HEAD", the frame's length LE, the frame, CRC-32 LE of all that, "TAIL".
@@ -220,19 +215,12 @@ impl Drop for Link {
 pub(super) fn open(addr: u64, services_wanted: &[(u128, u128, u128)]) -> Option<Link> {
     let log = |m: &str| debug_log(|| format!("gatt {addr:012X}: {m}"));
     let device = ble::wait(BluetoothLEDevice::FromBluetoothAddressAsync(addr).ok()?, 4000)?;
-    let session = device
-        .BluetoothDeviceId()
-        .ok()
-        .and_then(|id| GattSession::FromDeviceIdAsync(&id).ok())
-        .and_then(|op| ble::wait(op, 4000));
+    let session = device.BluetoothDeviceId().ok().and_then(|id| GattSession::FromDeviceIdAsync(&id).ok()).and_then(|op| ble::wait(op, 4000));
     if let Some(s) = &session {
         let _ = s.SetMaintainConnection(true);
     }
     for &(service, write_uuid, notify_uuid) in services_wanted {
-        let services = ble::wait(
-            device.GetGattServicesForUuidWithCacheModeAsync(GUID::from_u128(service), BluetoothCacheMode::Uncached).ok()?,
-            6000,
-        )?;
+        let services = ble::wait(device.GetGattServicesForUuidWithCacheModeAsync(GUID::from_u128(service), BluetoothCacheMode::Uncached).ok()?, 6000)?;
         if services.Status().ok() != Some(GattCommunicationStatus::Success) {
             continue;
         }
@@ -261,10 +249,7 @@ pub(super) fn open(addr: u64, services_wanted: &[(u128, u128, u128)]) -> Option<
             Ok(())
         });
         let Ok(token) = notify.ValueChanged(&handler) else { continue };
-        let enabled = ble::wait(
-            notify.WriteClientCharacteristicConfigurationDescriptorWithResultAsync(GattClientCharacteristicConfigurationDescriptorValue::Notify).ok()?,
-            4000,
-        );
+        let enabled = ble::wait(notify.WriteClientCharacteristicConfigurationDescriptorWithResultAsync(GattClientCharacteristicConfigurationDescriptorValue::Notify).ok()?, 4000);
         if enabled.and_then(|r| r.Status().ok()) != Some(GattCommunicationStatus::Success) {
             let _ = notify.RemoveValueChanged(token);
             continue;
@@ -376,13 +361,7 @@ pub fn poll(ctx: &mut PollContext) {
             }
             (at, b)
         };
-        let buds = Buds {
-            left: b.left,
-            right: b.right,
-            left_charging: b.left_chg,
-            right_charging: b.right_chg,
-            case: (b.case >= 0).then_some((b.case, b.case_chg)),
-        };
+        let buds = Buds { left: b.left, right: b.right, left_charging: b.left_chg, right_charging: b.right_chg, case: (b.case >= 0).then_some((b.case, b.case_chg)) };
         let (percent, charging) = buds.weaker().unwrap_or((b.case, b.case_chg));
         let case = buds.case.map(|(p, c)| format!("case {p}%{}", if c { " ⚡" } else { "" })).unwrap_or_default();
         let s = DeviceStatus {

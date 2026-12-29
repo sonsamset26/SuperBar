@@ -3,9 +3,9 @@ use std::ffi::c_void;
 
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CLIP_DEFAULT_PRECIS, CreateBitmap, CreateCompatibleDC, CreateDIBSection, CreateFontW,
-    DEFAULT_CHARSET, DIB_RGB_COLORS, DT_CENTER, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, GdiFlush, GetTextExtentPoint32W, HDC, HFONT,
-    HGDIOBJ, OUT_DEFAULT_PRECIS, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+    ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CLIP_DEFAULT_PRECIS, CreateBitmap, CreateCompatibleDC, CreateDIBSection, CreateFontW, DEFAULT_CHARSET, DIB_RGB_COLORS, DT_CENTER,
+    DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, GdiFlush, GetTextExtentPoint32W, HDC, HFONT, HGDIOBJ, OUT_DEFAULT_PRECIS, SelectObject, SetBkMode, SetTextColor,
+    TRANSPARENT,
 };
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, HICON, ICONINFO};
@@ -102,9 +102,7 @@ pub fn level_color(s: &DeviceStatus, light: bool, normal: COLORREF, threshold: i
 }
 
 pub fn font(height: i32, weight: i32, face: &str) -> HFONT {
-    unsafe {
-        CreateFontW(-height, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, &HSTRING::from(face))
-    }
+    unsafe { CreateFontW(-height, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, &HSTRING::from(face)) }
 }
 
 pub fn text_width(dc: HDC, text: &str) -> i32 {
@@ -453,15 +451,7 @@ pub fn glyph_bitmap(g: char, size: i32, dark: bool) -> Option<windows::Win32::Gr
     unsafe {
         let dc = CreateCompatibleDC(None);
         let bmi = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: size,
-                biHeight: -size,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
+            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: size, biHeight: -size, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() },
             ..Default::default()
         };
         let mut bits: *mut c_void = std::ptr::null_mut();
@@ -625,9 +615,7 @@ impl ModernMenu {
         let s = unsafe { GetDpiForWindow(owner) }.max(96) as f32 / 96.0;
         let px = |v: f32| (v * s).round() as i32;
         let face = crate::gui::text_face(false);
-        let text_font = unsafe {
-            CreateFontW(-px(12.0), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, &HSTRING::from(face))
-        };
+        let text_font = unsafe { CreateFontW(-px(12.0), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, &HSTRING::from(face)) };
         let (bg, hover, text, disabled, line) = if dark {
             (rgb(44, 44, 44), rgb(61, 61, 61), rgb(255, 255, 255), rgb(120, 120, 120), rgb(64, 64, 64))
         } else {
@@ -699,19 +687,12 @@ impl ModernMenu {
             let mut prefix = 0;
             let mut redraw = false;
             while prefix < old_count.min(new_count) {
-                let mut old = MENUITEMINFOW {
-                    cbSize: size_of::<MENUITEMINFOW>() as u32,
-                    fMask: MIIM_ID | MIIM_FTYPE | MIIM_STATE | MIIM_DATA | MIIM_SUBMENU,
-                    ..Default::default()
-                };
+                let mut old = MENUITEMINFOW { cbSize: size_of::<MENUITEMINFOW>() as u32, fMask: MIIM_ID | MIIM_FTYPE | MIIM_STATE | MIIM_DATA | MIIM_SUBMENU, ..Default::default() };
                 GetMenuItemInfoW(menu, prefix, true, &mut old)?;
                 let mut buffer = [0u16; 512];
                 let mut new = Self::menu_row(fresh, prefix, &mut buffer)?;
                 let both_popups = !old.hSubMenu.0.is_null() && !new.hSubMenu.0.is_null();
-                if old.hSubMenu.0.is_null() != new.hSubMenu.0.is_null()
-                    || (old.fType.0 & MFT_SEPARATOR.0) != (new.fType.0 & MFT_SEPARATOR.0)
-                    || (!both_popups && old.wID != new.wID)
-                {
+                if old.hSubMenu.0.is_null() != new.hSubMenu.0.is_null() || (old.fType.0 & MFT_SEPARATOR.0) != (new.fType.0 & MFT_SEPARATOR.0) || (!both_popups && old.wID != new.wID) {
                     break;
                 }
                 let text = util::from_wide(&buffer[..(new.cch as usize).min(buffer.len())]);
@@ -800,11 +781,7 @@ impl ModernMenu {
         Ok(())
     }
 
-    fn menu_row(
-        menu: windows::Win32::UI::WindowsAndMessaging::HMENU,
-        pos: u32,
-        buffer: &mut [u16],
-    ) -> windows::core::Result<windows::Win32::UI::WindowsAndMessaging::MENUITEMINFOW> {
+    fn menu_row(menu: windows::Win32::UI::WindowsAndMessaging::HMENU, pos: u32, buffer: &mut [u16]) -> windows::core::Result<windows::Win32::UI::WindowsAndMessaging::MENUITEMINFOW> {
         use windows::Win32::UI::WindowsAndMessaging::*;
         let mut row = MENUITEMINFOW {
             cbSize: size_of::<MENUITEMINFOW>() as u32,
@@ -813,17 +790,15 @@ impl ModernMenu {
             cch: buffer.len() as u32 - 1,
             ..Default::default()
         };
-        unsafe { GetMenuItemInfoW(menu, pos, true, &mut row)?; }
+        unsafe {
+            GetMenuItemInfoW(menu, pos, true, &mut row)?;
+        }
         Ok(row)
     }
 
     fn forget_row(menu: windows::Win32::UI::WindowsAndMessaging::HMENU, pos: u32) {
         use windows::Win32::UI::WindowsAndMessaging::*;
-        let mut row = MENUITEMINFOW {
-            cbSize: size_of::<MENUITEMINFOW>() as u32,
-            fMask: MIIM_DATA | MIIM_SUBMENU,
-            ..Default::default()
-        };
+        let mut row = MENUITEMINFOW { cbSize: size_of::<MENUITEMINFOW>() as u32, fMask: MIIM_DATA | MIIM_SUBMENU, ..Default::default() };
         if unsafe { GetMenuItemInfoW(menu, pos, true, &mut row) }.is_ok() {
             MENU_STYLE.with(|style| {
                 if let Some(s) = style.borrow_mut().as_mut() {
@@ -838,26 +813,14 @@ impl ModernMenu {
         }
     }
 
-    fn register_row(
-        menu: windows::Win32::UI::WindowsAndMessaging::HMENU,
-        row: &windows::Win32::UI::WindowsAndMessaging::MENUITEMINFOW,
-        text: String,
-        glyph: Option<char>,
-    ) -> usize {
+    fn register_row(menu: windows::Win32::UI::WindowsAndMessaging::HMENU, row: &windows::Win32::UI::WindowsAndMessaging::MENUITEMINFOW, text: String, glyph: Option<char>) -> usize {
         use windows::Win32::UI::WindowsAndMessaging::*;
         let id = NEXT_MENU_ITEM.with(|next| {
             let id = next.get().checked_add(1).expect("menu item IDs exhausted");
             next.set(id);
             id
         });
-        let data = MenuItemData {
-            menu: menu.0 as usize,
-            text,
-            glyph,
-            popup: !row.hSubMenu.0.is_null(),
-            separator: row.fType.0 & MFT_SEPARATOR.0 != 0,
-            radio: row.fType.0 & MFT_RADIOCHECK.0 != 0,
-        };
+        let data = MenuItemData { menu: menu.0 as usize, text, glyph, popup: !row.hSubMenu.0.is_null(), separator: row.fType.0 & MFT_SEPARATOR.0 != 0, radio: row.fType.0 & MFT_RADIOCHECK.0 != 0 };
         MENU_STYLE.with(|style| {
             if let Some(style) = style.borrow_mut().as_mut() {
                 style.items.insert(id, data);
@@ -904,12 +867,7 @@ unsafe extern "system" fn round_menu_windows(code: i32, wp: WPARAM, lp: LPARAM) 
                 let n = GetClassNameW(m.hwnd, &mut class) as usize;
                 if &class[..n] == "#32768".encode_utf16().collect::<Vec<u16>>().as_slice() {
                     let round: i32 = 2; // DWMWCP_ROUND
-                    let _ = windows::Win32::Graphics::Dwm::DwmSetWindowAttribute(
-                        m.hwnd,
-                        windows::Win32::Graphics::Dwm::DWMWINDOWATTRIBUTE(33),
-                        &round as *const i32 as *const c_void,
-                        4,
-                    );
+                    let _ = windows::Win32::Graphics::Dwm::DwmSetWindowAttribute(m.hwnd, windows::Win32::Graphics::Dwm::DWMWINDOWATTRIBUTE(33), &round as *const i32 as *const c_void, 4);
                 }
             }
         }
@@ -948,12 +906,7 @@ pub fn owns_modern_menu(owner: HWND) -> bool {
     MENU_STYLE.with(|m| m.borrow().as_ref().is_some_and(|style| style.owner == owner))
 }
 
-fn menu_item_size(
-    items: &std::collections::BTreeMap<usize, MenuItemData>,
-    id: usize,
-    scale: f32,
-    text_width: impl FnOnce(&str) -> (i32, i32),
-) -> Option<(u32, u32)> {
+fn menu_item_size(items: &std::collections::BTreeMap<usize, MenuItemData>, id: usize, scale: f32, text_width: impl FnOnce(&str) -> (i32, i32)) -> Option<(u32, u32)> {
     let item = items.get(&id)?;
     let px = |v: f32| (v * scale).round() as i32;
     if item.separator {
@@ -1124,11 +1077,7 @@ pub fn draw_menu_item(owner: HWND, dis: &windows::Win32::UI::Controls::DRAWITEMS
                     }
                 } else if let Some(g) = mark {
                     let g = if g == glyph::DASHBOARD && !has_fluent_icons() { glyph::DASHBOARD_MDL2 } else { g };
-                    let mark_color = if checked && !item.radio && check_opacity < 1.0 {
-                        crate::gui::mix(if selected { st.hover } else { st.bg }, fg, check_opacity)
-                    } else {
-                        fg
-                    };
+                    let mark_color = if checked && !item.radio && check_opacity < 1.0 { crate::gui::mix(if selected { st.hover } else { st.bg }, fg, check_opacity) } else { fg };
                     SetTextColor(dc, mark_color);
                     let font = if checked && item.radio { st.font } else { st.icons };
                     let old = SelectObject(dc, HGDIOBJ(font.0));

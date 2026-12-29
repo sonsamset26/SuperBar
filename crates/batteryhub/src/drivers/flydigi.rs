@@ -151,14 +151,7 @@ fn poll_one(ctx: &mut PollContext, vid: u16, pid: u16) {
         ..Default::default()
     };
     let s = match colls.iter().find_map(query) {
-        Some(r) => DeviceStatus {
-            name: r.name.into(),
-            via: if r.wireless { "2.4 GHz receiver".into() } else { "USB cable".into() },
-            percent: r.percent,
-            charging: r.charging,
-            full: r.full,
-            ..base
-        },
+        Some(r) => DeviceStatus { name: r.name.into(), via: if r.wireless { "2.4 GHz receiver".into() } else { "USB cable".into() }, percent: r.percent, charging: r.charging, full: r.full, ..base },
         // Another maker's pad or an unknown Flydigi model under Microsoft's id: left to XInput.
         None if (vid, pid) == XINPUT => return,
         None => DeviceStatus { connected: false, ..base },

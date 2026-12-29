@@ -611,11 +611,7 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         // Custom SSS (Sơn Sấm Sét) Liquid Prism Start logo, baked into the binary.
         Drawn::Mark => {
             let drawn = sss_logo().with(|cell| {
-                let bmp = cell.get_or_init(|| {
-                    smooth_platform::image::decode(include_bytes!("../res/sss_logo.png"), 128)
-                        .ok()
-                        .map(|px| Bitmap::new(px.w, px.h, px.bgra))
-                });
+                let bmp = cell.get_or_init(|| smooth_platform::image::decode(include_bytes!("../res/sss_logo.png"), 128).ok().map(|px| Bitmap::new(px.w, px.h, px.bgra)));
                 if let Some(b) = bmp {
                     p.image_fit(b, r.inset(-2.0, -2.0), 1.0);
                     true

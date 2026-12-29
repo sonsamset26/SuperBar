@@ -37,7 +37,13 @@ pub fn parse(r: &[u8]) -> Option<(i32, bool)> {
     if r.len() < 9 {
         return None;
     }
-    let at = if r[1] == 0xA1 { 1 } else if r[0] == 0xA1 { 0 } else { return None };
+    let at = if r[1] == 0xA1 {
+        1
+    } else if r[0] == 0xA1 {
+        0
+    } else {
+        return None;
+    };
     if r[at + 4] != 0x00 || r[at + 5] != 0x83 || r[at + 7] == 0xFF {
         return None;
     }

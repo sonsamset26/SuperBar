@@ -233,14 +233,7 @@ pub fn poll(ctx: &mut PollContext) {
                 continue;
             }
             let name = clean_name(hid::product_string(&c));
-            let mut s = DeviceStatus {
-                key: format!("razer:{}", hex4(pid)),
-                kind: kind(&ctx.colls, vid, pid, &name),
-                name,
-                via: "Razer receiver".into(),
-                grace_sec: 120,
-                ..Default::default()
-            };
+            let mut s = DeviceStatus { key: format!("razer:{}", hex4(pid)), kind: kind(&ctx.colls, vid, pid, &name), name, via: "Razer receiver".into(), grace_sec: 120, ..Default::default() };
             if res == Rz::Offline {
                 s.connected = false;
             } else {

@@ -10,8 +10,8 @@ use std::time::Duration;
 use windows::Win32::Devices::Bluetooth::{BLUETOOTH_FIND_RADIO_PARAMS, BluetoothFindFirstRadio, BluetoothFindNextRadio, BluetoothFindRadioClose};
 use windows::Win32::Devices::DeviceAndDriverInstallation::{CM_Get_Device_IDW, CM_Get_Parent, CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW, CR_SUCCESS};
 use windows::Win32::Devices::HumanInterfaceDevice::{
-    HIDP_BUTTON_CAPS, HIDP_CAPS, HIDP_STATUS_SUCCESS, HIDP_VALUE_CAPS, HidD_FreePreparsedData, HidD_GetPreparsedData, HidP_GetButtonCaps, HidP_GetCaps,
-    HidP_GetUsageValue, HidP_GetUsagesEx, HidP_GetValueCaps, HidP_Input, PHIDP_PREPARSED_DATA, USAGE_AND_PAGE,
+    HIDP_BUTTON_CAPS, HIDP_CAPS, HIDP_STATUS_SUCCESS, HIDP_VALUE_CAPS, HidD_FreePreparsedData, HidD_GetPreparsedData, HidP_GetButtonCaps, HidP_GetCaps, HidP_GetUsageValue, HidP_GetUsagesEx,
+    HidP_GetValueCaps, HidP_Input, PHIDP_PREPARSED_DATA, USAGE_AND_PAGE,
 };
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::IO::DeviceIoControl;
@@ -193,8 +193,7 @@ impl Pad {
                 if a.min < 0 && (1..32).contains(&a.bits) { i64::from((raw << (32 - a.bits)) as i32 >> (32 - a.bits)) } else { i64::from(raw) }
             })
             .collect();
-        let active = seen
-            && (buttons != last.0 || axes.iter().zip(values.iter().zip(&last.1)).any(|(a, (&now, &before))| if a.hat { now != before } else { moved(before, now, a.range) }));
+        let active = seen && (buttons != last.0 || axes.iter().zip(values.iter().zip(&last.1)).any(|(a, (&now, &before))| if a.hat { now != before } else { moved(before, now, a.range) }));
         if !seen || active {
             (last.0, last.1) = (buttons, values);
         }

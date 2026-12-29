@@ -190,12 +190,7 @@ pub fn pick(windows: &str, codes: &[String]) -> String {
         }
     }
     let primary = w.split('-').next().unwrap_or("");
-    codes
-        .iter()
-        .find(|c| c.to_ascii_lowercase() == primary)
-        .or_else(|| codes.iter().find(|c| c.to_ascii_lowercase().split('-').next() == Some(primary)))
-        .cloned()
-        .unwrap_or_else(|| "en".into())
+    codes.iter().find(|c| c.to_ascii_lowercase() == primary).or_else(|| codes.iter().find(|c| c.to_ascii_lowercase().split('-').next() == Some(primary))).cloned().unwrap_or_else(|| "en".into())
 }
 
 /// Windows' display language ("pl-PL").

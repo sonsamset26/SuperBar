@@ -114,15 +114,7 @@ fn poll_base(ctx: &mut PollContext, pid: u16, key: String, name: &str) {
     }
     let colls = ctx.find(VID, pid, |c| matches!(c.page(), 0xFF31 | 0xFF32) && c.usage() == 0x0074 && c.out_len() as usize == LEN && c.in_len() as usize == LEN);
     let Some(first) = colls.first() else { return };
-    let base = DeviceStatus {
-        key,
-        name: name.into(),
-        kind: DeviceKind::Headset,
-        via: "USB base station".into(),
-        hw: Some((VID, pid)),
-        grace_sec: 300,
-        ..Default::default()
-    };
+    let base = DeviceStatus { key, name: name.into(), kind: DeviceKind::Headset, via: "USB base station".into(), hw: Some((VID, pid)), grace_sec: 300, ..Default::default() };
     let s = match read(first) {
         Some(Some((level, charging))) => DeviceStatus { percent: level, charging, ..base },
         Some(None) => DeviceStatus { connected: false, ..base },

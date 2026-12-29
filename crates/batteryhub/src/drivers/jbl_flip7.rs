@@ -17,8 +17,7 @@ use crate::device::DeviceKind;
 use crate::util::Deadline;
 
 /// (service, write, notify)
-const SERVICES: [(u128, u128, u128); 1] =
-    [(0x65786365_6C70_6F69_6E74_2E636F6D0000, 0x65786365_6C70_6F69_6E74_2E636F6D0002, 0x65786365_6C70_6F69_6E74_2E636F6D0001)];
+const SERVICES: [(u128, u128, u128); 1] = [(0x65786365_6C70_6F69_6E74_2E636F6D0000, 0x65786365_6C70_6F69_6E74_2E636F6D0002, 0x65786365_6C70_6F69_6E74_2E636F6D0001)];
 const PRODUCT: u64 = 0x2107;
 
 pub(super) const MODEL: Model = Model { matches, read, kind: DeviceKind::Speaker, every: 60, keep: 300 };
@@ -109,10 +108,7 @@ mod tests {
     #[test]
     fn speaker_info() {
         let paired = 0x0102_0304_0506;
-        let stream = [
-            0x00, 0xAA, 0x12, 4, 0, 0x42, 0x21, 0x07, 0xAA, 0x92, 0, 1, 0x00, 0xAA, 0x12, 3, 0, 0x44, 0x80 | 66, 0xAA, 0x12, 8, 0, 0x48, 6, 5, 4, 3, 2,
-            1,
-        ];
+        let stream = [0x00, 0xAA, 0x12, 4, 0, 0x42, 0x21, 0x07, 0xAA, 0x92, 0, 1, 0x00, 0xAA, 0x12, 3, 0, 0x44, 0x80 | 66, 0xAA, 0x12, 8, 0, 0x48, 6, 5, 4, 3, 2, 1];
         let i = info(&stream);
         assert_eq!(i, Info { product: PRODUCT, battery: Some((66, true)), address: 0x0605_0403_0201 });
         assert_eq!(battery(&i, 0xAABB, paired), Some((66, true))); // reversed address

@@ -17,11 +17,7 @@ const VID: u16 = 0x19F5;
 const REQUEST: [u8; 9] = [0x00, 0x55, 0x05, 0x00, 0x21, 0x01, 0x20, 0x00, 0x00];
 
 /// (product, name, how it is connected); the cable first, so it wins over the dongle.
-const MODELS: [(u16, &str, &str); 3] = [
-    (0xA011, "NuPhy WH80", "USB cable"),
-    (0x8F01, "NuPhy WH80", "2.4 GHz receiver"),
-    (0x2620, "NuPhy Kick75 IO", "2.4 GHz receiver"),
-];
+const MODELS: [(u16, &str, &str); 3] = [(0xA011, "NuPhy WH80", "USB cable"), (0x8F01, "NuPhy WH80", "2.4 GHz receiver"), (0x2620, "NuPhy Kick75 IO", "2.4 GHz receiver")];
 
 /// (level %, charging) from a battery reply.
 fn battery(r: &[u8]) -> Option<(i32, bool)> {
@@ -48,16 +44,7 @@ pub fn poll(ctx: &mut PollContext) {
             continue;
         };
         shown.push(name);
-        let status = DeviceStatus {
-            key: format!("nuphy:{name}"),
-            name: name.into(),
-            kind: DeviceKind::Keyboard,
-            via: via.into(),
-            percent,
-            charging,
-            hw: Some((VID, pid)),
-            ..Default::default()
-        };
+        let status = DeviceStatus { key: format!("nuphy:{name}"), name: name.into(), kind: DeviceKind::Keyboard, via: via.into(), percent, charging, hw: Some((VID, pid)), ..Default::default() };
         ctx.add(status, VID, pid);
     }
 }

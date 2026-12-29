@@ -136,15 +136,8 @@ fn remember(pid: u16, reading: Option<(Instant, Reading)>) {
 }
 
 fn status(pid: u16, reading: Option<Reading>) -> DeviceStatus {
-    let mut s = DeviceStatus {
-        key: format!("hyperx:{}", hex4(pid)),
-        name: NAME.into(),
-        kind: DeviceKind::Headset,
-        via: "2.4 GHz dongle".into(),
-        hw: Some((VID, pid)),
-        grace_sec: 60,
-        ..Default::default()
-    };
+    let mut s =
+        DeviceStatus { key: format!("hyperx:{}", hex4(pid)), name: NAME.into(), kind: DeviceKind::Headset, via: "2.4 GHz dongle".into(), hw: Some((VID, pid)), grace_sec: 60, ..Default::default() };
     match reading {
         Some(Reading::Level(n)) => s.percent = n,
         Some(Reading::Charging) => {

@@ -7,9 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
-use windows::Devices::Bluetooth::Advertisement::{
-    BluetoothLEAdvertisementReceivedEventArgs, BluetoothLEAdvertisementWatcher, BluetoothLEAdvertisementWatcherStatus, BluetoothLEScanningMode,
-};
+use windows::Devices::Bluetooth::Advertisement::{BluetoothLEAdvertisementReceivedEventArgs, BluetoothLEAdvertisementWatcher, BluetoothLEAdvertisementWatcherStatus, BluetoothLEScanningMode};
 use windows::Foundation::TypedEventHandler;
 use windows::Storage::Streams::{DataReader, IBuffer};
 
@@ -164,10 +162,7 @@ pub fn ensure_watcher() -> bool {
             std::thread::sleep(std::time::Duration::from_millis(25));
         }
         let st = w.Status().unwrap_or(BluetoothLEAdvertisementWatcherStatus::Started);
-        if st == BluetoothLEAdvertisementWatcherStatus::Stopped
-            || st == BluetoothLEAdvertisementWatcherStatus::Aborted
-            || st == BluetoothLEAdvertisementWatcherStatus::Created
-        {
+        if st == BluetoothLEAdvertisementWatcherStatus::Stopped || st == BluetoothLEAdvertisementWatcherStatus::Aborted || st == BluetoothLEAdvertisementWatcherStatus::Created {
             let ok = w.Start().is_ok();
             if ok {
                 mark_started();
@@ -303,11 +298,7 @@ fn open_link(addr: u64) -> Option<Link> {
         return None;
     };
     // Keeps the link up between reads (the phone would drop it after a few seconds).
-    let session = device
-        .BluetoothDeviceId()
-        .ok()
-        .and_then(|id| GattSession::FromDeviceIdAsync(&id).ok())
-        .and_then(|op| wait(op, 4000));
+    let session = device.BluetoothDeviceId().ok().and_then(|id| GattSession::FromDeviceIdAsync(&id).ok()).and_then(|op| wait(op, 4000));
     if let Some(s) = &session {
         let _ = s.SetMaintainConnection(true);
     }

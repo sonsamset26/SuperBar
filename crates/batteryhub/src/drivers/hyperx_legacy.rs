@@ -41,7 +41,9 @@ use crate::util::{Deadline, hex4, interpolate, sleep_ms};
 #[derive(Clone, Copy, PartialEq)]
 enum Proto {
     Flight,
-    Stinger { ps: bool },
+    Stinger {
+        ps: bool,
+    },
     Alpha,
     Cloud2,
     /// The Cloud II frames, the link asked first, and asked rarely (gate.rs).
@@ -387,11 +389,7 @@ pub fn poll(ctx: &mut PollContext) {
         };
         let off = DeviceStatus { connected: false, ..base.clone() };
         let status = |r: Reading| {
-            if r.on {
-                DeviceStatus { percent: r.percent.unwrap_or(-1), millivolts: r.mv, charging: r.charging, full: r.full, ..base }
-            } else {
-                DeviceStatus { connected: false, ..base }
-            }
+            if r.on { DeviceStatus { percent: r.percent.unwrap_or(-1), millivolts: r.mv, charging: r.charging, full: r.full, ..base } } else { DeviceStatus { connected: false, ..base } }
         };
         if proto == Proto::Stinger2 {
             ctx.claim(vid, pid);

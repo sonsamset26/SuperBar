@@ -75,17 +75,7 @@ fn read(coll: &HidColl) -> Option<DeviceStatus> {
     let (percent, charging) = dev.ask(&[0x00, 0xA5, 0x04, 0x04, 0xAD], REPLY_MS, power)?;
     let via = if dev.ask(&[0x00, 0xA5, 0x04, 0xFA, 0xA3], REPLY_MS, on_cable) == Some(true) { "USB cable" } else { "2.4 GHz receiver" };
     let name = dev.ask(&[0x00, 0xA5, 0x04, 0xE2, 0x8B], REPLY_MS, model).map_or_else(|| "BIGBIG WON controller".to_string(), |m| format!("BIGBIG WON {m}"));
-    Some(DeviceStatus {
-        key: "bigbigwon:2104".into(),
-        name,
-        via: via.into(),
-        kind: DeviceKind::Gamepad,
-        percent,
-        charging,
-        hw: Some((VID, PID)),
-        grace_sec: 120,
-        ..Default::default()
-    })
+    Some(DeviceStatus { key: "bigbigwon:2104".into(), name, via: via.into(), kind: DeviceKind::Gamepad, percent, charging, hw: Some((VID, PID)), grace_sec: 120, ..Default::default() })
 }
 
 pub fn poll(ctx: &mut PollContext) {

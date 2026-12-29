@@ -21,9 +21,7 @@ use windows::Foundation::TypedEventHandler;
 use windows::Storage::Streams::DataReader;
 use windows::Win32::Devices::Bluetooth::{AF_BTH, BTHPROTO_RFCOMM, SOCKADDR_BTH};
 use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
-use windows::Win32::Networking::WinSock::{
-    SEND_RECV_FLAGS, SO_RCVTIMEO, SO_SNDTIMEO, SOCK_STREAM, SOCKET, SOL_SOCKET, WSADATA, WSAStartup, closesocket, connect, recv, send, setsockopt, socket,
-};
+use windows::Win32::Networking::WinSock::{SEND_RECV_FLAGS, SO_RCVTIMEO, SO_SNDTIMEO, SOCK_STREAM, SOCKET, SOL_SOCKET, WSADATA, WSAStartup, closesocket, connect, recv, send, setsockopt, socket};
 use windows::core::{GUID, Ref};
 
 use super::sdi::{CLASS_OF_DEVICE, DevSet, IS_CONNECTED};
@@ -350,10 +348,7 @@ pub(super) fn le_battery(addr: u64, kind: BluetoothAddressType, settle: bool) ->
         }
         let service = found.Services().ok()?.GetAt(0).ok()?;
         let level = || -> Option<i32> {
-            let chars = ble::wait(
-                service.GetCharacteristicsForUuidWithCacheModeAsync(GattCharacteristicUuids::BatteryLevel().ok()?, BluetoothCacheMode::Uncached).ok()?,
-                10000,
-            )?;
+            let chars = ble::wait(service.GetCharacteristicsForUuidWithCacheModeAsync(GattCharacteristicUuids::BatteryLevel().ok()?, BluetoothCacheMode::Uncached).ok()?, 10000)?;
             let level = chars.Characteristics().ok()?.GetAt(0).ok()?;
             let once = || -> Option<i32> {
                 let r = ble::wait(level.ReadValueWithCacheModeAsync(BluetoothCacheMode::Uncached).ok()?, 8000)?;
@@ -460,10 +455,8 @@ mod tests {
     fn cache_evicts_old_idle_slots_and_preserves_in_flight_reads() {
         let now = Instant::now();
         let stale = now - SLOT_IDLE;
-        let mut cache = HashMap::from([
-            ("running".into(), Slot { running: true, accessed: Some(stale), ..Default::default() }),
-            ("stale".into(), Slot { accessed: Some(stale), ..Default::default() }),
-        ]);
+        let mut cache =
+            HashMap::from([("running".into(), Slot { running: true, accessed: Some(stale), ..Default::default() }), ("stale".into(), Slot { accessed: Some(stale), ..Default::default() })]);
         assert!(reserve_slot(&mut cache, "fresh", now));
         assert!(!cache.contains_key("stale"));
         for index in 0..MAX_SLOTS {

@@ -89,9 +89,7 @@ pub fn poll(ctx: &mut PollContext) {
         if ctx.is_claimed(VID, pid) {
             continue;
         }
-        let colls = ctx.find(VID, pid, |c| {
-            matches!(c.page(), 0xFF90 | 0xFF82 | 0xFF00) && c.usage() == 0x0001 && c.in_len() == LEN && c.out_len() == LEN
-        });
+        let colls = ctx.find(VID, pid, |c| matches!(c.page(), 0xFF90 | 0xFF82 | 0xFF00) && c.usage() == 0x0001 && c.in_len() == LEN && c.out_len() == LEN);
         let Some(percent) = colls.iter().find_map(|c| read(c, pid)) else { continue };
         let s = DeviceStatus {
             key: format!("xiberia:{pid:04x}"),

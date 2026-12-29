@@ -47,15 +47,8 @@ pub fn poll(ctx: &mut PollContext) {
     if colls.is_empty() {
         return;
     }
-    let base = DeviceStatus {
-        key: "eweadn:026f".into(),
-        name: "EWEADN X23 Pro".into(),
-        kind: DeviceKind::Mouse,
-        via: "2.4 GHz receiver".into(),
-        hw: Some((VID, PID)),
-        grace_sec: 1800,
-        ..Default::default()
-    };
+    let base =
+        DeviceStatus { key: "eweadn:026f".into(), name: "EWEADN X23 Pro".into(), kind: DeviceKind::Mouse, via: "2.4 GHz receiver".into(), hw: Some((VID, PID)), grace_sec: 1800, ..Default::default() };
     let s = match colls.iter().find_map(read_level) {
         Some(level) => DeviceStatus { percent: level, ..base },
         None => DeviceStatus { connected: false, ..base },

@@ -164,8 +164,7 @@ mod tests {
 
     #[test]
     fn only_the_ff00_0212_collection() {
-        let coll =
-            |iface: i32, page: u16, usage: u16| HidColl { iface, usage_page: page, usage_id: usage, input_len: 61, feature_len: 67, ..Default::default() };
+        let coll = |iface: i32, page: u16, usage: u16| HidColl { iface, usage_page: page, usage_id: usage, input_len: 61, feature_len: 67, ..Default::default() };
         assert!(is_battery_collection(&coll(3, 0xFF00, 0x0212)));
         assert!(!is_battery_collection(&coll(3, 0xFF0B, 0x0101))); // the other vendor channel
         assert!(!is_battery_collection(&coll(3, 0x000C, 0x0001)));

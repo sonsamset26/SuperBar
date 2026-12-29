@@ -15,16 +15,13 @@ pub fn product_version(path: &Path) -> Option<[u16; 4]> {
         GetFileVersionInfoW(&path, None, bytes, data.as_mut_ptr().cast()).ok()?;
         let mut info = std::ptr::null_mut();
         let mut len = 0;
-        if !VerQueryValueW(data.as_ptr().cast(), w!("\\"), &mut info, &mut len).as_bool()
-            || info.is_null() || (len as usize) < size_of::<VS_FIXEDFILEINFO>()
-        {
+        if !VerQueryValueW(data.as_ptr().cast(), w!("\\"), &mut info, &mut len).as_bool() || info.is_null() || (len as usize) < size_of::<VS_FIXEDFILEINFO>() {
             return None;
         }
         let fixed = info.cast::<VS_FIXEDFILEINFO>().read_unaligned();
         if fixed.dwSignature != 0xFEEF04BD {
             return None;
         }
-        Some([(fixed.dwProductVersionMS >> 16) as u16, fixed.dwProductVersionMS as u16,
-            (fixed.dwProductVersionLS >> 16) as u16, fixed.dwProductVersionLS as u16])
+        Some([(fixed.dwProductVersionMS >> 16) as u16, fixed.dwProductVersionMS as u16, (fixed.dwProductVersionLS >> 16) as u16, fixed.dwProductVersionLS as u16])
     }
 }

@@ -20,8 +20,7 @@ const KEY: &str = "rainy75v2";
 /// (level, state) of a battery frame, without the report id.
 fn parse(r: &[u8]) -> Option<(i32, u8)> {
     let len = usize::from(*r.get(2)?);
-    (r.starts_with(&[0xBE, 0xBB]) && matches!(len, 0x06 | 0x0A | 0x0E) && r.get(len - 1) == Some(&0xED) && (1..=100).contains(&r[3]) && r[4] <= 2)
-        .then(|| (i32::from(r[3]), r[4]))
+    (r.starts_with(&[0xBE, 0xBB]) && matches!(len, 0x06 | 0x0A | 0x0E) && r.get(len - 1) == Some(&0xED) && (1..=100).contains(&r[3]) && r[4] <= 2).then(|| (i32::from(r[3]), r[4]))
 }
 
 pub fn poll(ctx: &mut PollContext) {

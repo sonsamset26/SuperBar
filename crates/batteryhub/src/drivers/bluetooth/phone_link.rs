@@ -75,9 +75,7 @@ fn reported(percent: i32, charging: bool, age: Duration) -> Reading {
 }
 
 pub(super) fn reading(device_name: &str) -> Option<Reading> {
-    let path = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(
-        "Packages/Microsoft.YourPhone_8wekyb3d8bbwe/LocalState/StartMenu/StartMenuCompanion.json",
-    );
+    let path = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Packages/Microsoft.YourPhone_8wekyb3d8bbwe/LocalState/StartMenu/StartMenuCompanion.json");
     let meta = fs::metadata(&path).ok()?;
     if meta.len() > 2 * 1024 * 1024 {
         return None;

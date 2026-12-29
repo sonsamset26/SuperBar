@@ -43,15 +43,7 @@ pub fn poll(ctx: &mut PollContext) {
     let Some(d) = colls.first().and_then(HidDev::open) else { return };
     let Some(link) = d.ask(&[0x0B, 0xD0], 500, linked) else { return };
     let reading = if link { d.ask(&[0x0B, 0x81], 500, battery) } else { None };
-    let base = DeviceStatus {
-        key: "aula:x5".into(),
-        name: "AULA Kunlun X5".into(),
-        kind: DeviceKind::Mouse,
-        via: "2.4 GHz receiver".into(),
-        hw: Some(ID),
-        grace_sec: 1800,
-        ..Default::default()
-    };
+    let base = DeviceStatus { key: "aula:x5".into(), name: "AULA Kunlun X5".into(), kind: DeviceKind::Mouse, via: "2.4 GHz receiver".into(), hw: Some(ID), grace_sec: 1800, ..Default::default() };
     let s = match reading {
         Some((percent, charging, full)) => {
             ANSWERED.store(true, Ordering::Relaxed);

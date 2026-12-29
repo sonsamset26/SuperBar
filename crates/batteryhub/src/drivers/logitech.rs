@@ -276,22 +276,10 @@ fn headset_percent(pid: u16, mv: i32) -> i32 {
         0x0AC4 => interpolate(mv, &[4175, 3817, 3766, 3730, 3664, 3310], &P6),
         // G733 (0AFE revision): fitted to G HUB's readings on one headset, 3.81-3.83 V measured,
         // the rest estimated (issue #429). G HUB is much higher than the G633 curve here.
-        0x0AFE => interpolate(
-            mv,
-            &[4100, 3950, 3870, 3840, 3828, 3820, 3813, 3790, 3760, 3730, 3700, 3670, 3600],
-            &[100, 97, 93, 89, 86, 83, 78, 66, 48, 30, 14, 5, 0],
-        ),
+        0x0AFE => interpolate(mv, &[4100, 3950, 3870, 3840, 3828, 3820, 3813, 3790, 3760, 3730, 3700, 3670, 3600], &[100, 97, 93, 89, 86, 83, 78, 66, 48, 30, 14, 5, 0]),
         0x0A5C | 0x0A89 | 0x0A5B | 0x0A87 => interpolate(mv, &[4100, 3950, 3850, 3750, 3650, 3500, 3300, 3150], &[100, 80, 60, 40, 20, 10, 5, 0]),
-        0x0AB5 => interpolate(
-            mv,
-            &[4175, 4127, 4086, 4054, 4001, 3968, 3944, 3914, 3875, 3840, 3818, 3800, 3783, 3771, 3759, 3744, 3725, 3695, 3675, 3630, 3341],
-            &P21,
-        ),
-        0x0AAA | 0x0ABA => interpolate(
-            mv,
-            &[4102, 4046, 3993, 3950, 3915, 3877, 3838, 3809, 3789, 3772, 3758, 3747, 3736, 3722, 3707, 3687, 3661, 3644, 3548, 3426, 3293],
-            &P21,
-        ),
+        0x0AB5 => interpolate(mv, &[4175, 4127, 4086, 4054, 4001, 3968, 3944, 3914, 3875, 3840, 3818, 3800, 3783, 3771, 3759, 3744, 3725, 3695, 3675, 3630, 3341], &P21),
+        0x0AAA | 0x0ABA => interpolate(mv, &[4102, 4046, 3993, 3950, 3915, 3877, 3838, 3809, 3789, 3772, 3758, 3747, 3736, 3722, 3707, 3687, 3661, 3644, 3548, 3426, 3293], &P21),
         0x0AA7 | 0x0AFB => interpolate(mv, &[4150, 3830, 3780, 3740, 3670, 3320], &P6),
         _ => interpolate(mv, &[4100, 3850, 3780, 3730, 3650, 3300], &P6),
     }
@@ -683,9 +671,7 @@ fn poll_device(ctx: &mut PollContext, pid: u16, shorts: &[HidColl], longs: &[Hid
         r => r,
     };
     let ping = |idx: u8| ping_ms(idx, 400);
-    crate::util::debug_log(|| {
-        format!("logitech {}: product '{product}', receiver {is_receiver}, bluetooth {bluetooth}, short {}, long {}", hex4(pid), shorts.len(), longs.len())
-    });
+    crate::util::debug_log(|| format!("logitech {}: product '{product}', receiver {is_receiver}, bluetooth {bluetooth}, short {}, long {}", hex4(pid), shorts.len(), longs.len()));
     // A receiver that lists its paired devices: ping only those, give a sleeping device time to
     // answer, and skip those the receiver reports as not linked.
     let slots = if is_receiver && !passthrough && !bluetooth { receiver_slots(&h, is_bolt_receiver(pid)) } else { None };
@@ -798,13 +784,9 @@ pub fn poll(ctx: &mut PollContext) {
             continue; // read by a model-specific driver (logitech_g533)
         }
         let passthrough = is_passthrough_dongle(pid);
-        let all_shorts = ctx.find(vid, pid, |c| {
-            c.out_len() == 7 && ((c.page() == 0xFF00 && c.usage() == 0x0001) || (passthrough && c.page() == 0xFF43 && c.usage() == 0x0301))
-        });
-        let all_longs = ctx.find(vid, pid, |c| {
-            c.out_len() == 20
-                && ((c.page() == 0xFF00 && c.usage() == 0x0002) || (c.page() == 0xFF43 && (c.usage() == 0x0202 || (passthrough && c.usage() == 0x0302))))
-        });
+        let all_shorts = ctx.find(vid, pid, |c| c.out_len() == 7 && ((c.page() == 0xFF00 && c.usage() == 0x0001) || (passthrough && c.page() == 0xFF43 && c.usage() == 0x0301)));
+        let all_longs =
+            ctx.find(vid, pid, |c| c.out_len() == 20 && ((c.page() == 0xFF00 && c.usage() == 0x0002) || (c.page() == 0xFF43 && (c.usage() == 0x0202 || (passthrough && c.usage() == 0x0302)))));
         let mut groups: Vec<String> = Vec::new();
         for c in all_shorts.iter().chain(all_longs.iter()) {
             let k = physical_key(c);

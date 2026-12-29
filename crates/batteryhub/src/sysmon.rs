@@ -22,8 +22,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use windows::Wdk::Graphics::Direct3D::{
-    D3DKMT_ADAPTER_PERFDATA, D3DKMT_ADAPTERADDRESS, D3DKMT_ADAPTERINFO, D3DKMT_CLOSEADAPTER, D3DKMT_ENUMADAPTERS2, D3DKMT_QUERYADAPTERINFO, D3DKMT_QUERYSTATISTICS,
-    D3DKMT_QUERYSTATISTICS_ADAPTER, D3DKMT_QUERYSTATISTICS_NODE, D3DKMT_QUERYSTATISTICS_QUERY_NODE, D3DKMT_QUERYSTATISTICS_QUERY_SEGMENT, D3DKMT_QUERYSTATISTICS_SEGMENT, D3DKMTCloseAdapter, D3DKMTEnumAdapters2,
+    D3DKMT_ADAPTER_PERFDATA, D3DKMT_ADAPTERADDRESS, D3DKMT_ADAPTERINFO, D3DKMT_CLOSEADAPTER, D3DKMT_ENUMADAPTERS2, D3DKMT_QUERYADAPTERINFO, D3DKMT_QUERYSTATISTICS, D3DKMT_QUERYSTATISTICS_ADAPTER,
+    D3DKMT_QUERYSTATISTICS_NODE, D3DKMT_QUERYSTATISTICS_QUERY_NODE, D3DKMT_QUERYSTATISTICS_QUERY_SEGMENT, D3DKMT_QUERYSTATISTICS_SEGMENT, D3DKMTCloseAdapter, D3DKMTEnumAdapters2,
     D3DKMTQueryAdapterInfo, D3DKMTQueryStatistics, KMTQAITYPE_ADAPTERADDRESS, KMTQAITYPE_ADAPTERPERFDATA, KMTQUERYADAPTERINFOTYPE,
 };
 use windows::Win32::Devices::DeviceAndDriverInstallation::{CM_Get_DevNode_PropertyW, CR_SUCCESS, GUID_DEVCLASS_DISPLAY};
@@ -198,9 +198,7 @@ pub fn temperature_key(kind: DeviceKind) -> Option<&'static str> {
 }
 
 fn temperature_sensor(kind: DeviceKind, celsius: Option<i32>) -> Option<Sensor> {
-    let status = DeviceStatus {
-        key: temperature_key(kind)?.into(), name: kind.label_en().into(), kind, temp: Some(celsius?), ..Default::default()
-    };
+    let status = DeviceStatus { key: temperature_key(kind)?.into(), name: kind.label_en().into(), kind, temp: Some(celsius?), ..Default::default() };
     Some(Sensor { status, memory: None, net: None })
 }
 
@@ -267,9 +265,10 @@ fn network_bytes() -> Option<NetworkCounters> {
 
 fn network_delta(before: &NetworkCounters, after: &NetworkCounters) -> (u64, u64) {
     // A new adapter needs a baseline. A disappearing or reset counter contributes no bytes.
-    after.iter().filter_map(|(id, new)| before.get(id).map(|old| (old, new))).fold((0u64, 0u64), |(down, up), (old, new)| {
-        (down.saturating_add(new.0.saturating_sub(old.0)), up.saturating_add(new.1.saturating_sub(old.1)))
-    })
+    after
+        .iter()
+        .filter_map(|(id, new)| before.get(id).map(|old| (old, new)))
+        .fold((0u64, 0u64), |(down, up), (old, new)| (down.saturating_add(new.0.saturating_sub(old.0)), up.saturating_add(new.1.saturating_sub(old.1))))
 }
 
 /// Bytes transferred since the previous read (None while taking a fresh baseline).
@@ -360,11 +359,7 @@ pub fn speed_text(bytes: u64) -> String {
     } else {
         (gb, "G")
     };
-    if value < 99.95 {
-        format!("{}{unit}/s", crate::i18n::decimal(value, 1))
-    } else {
-        format!("{value:.0}{unit}/s")
-    }
+    if value < 99.95 { format!("{}{unit}/s", crate::i18n::decimal(value, 1)) } else { format!("{value:.0}{unit}/s") }
 }
 
 /// Between the two speeds of the network sensor's reading.
@@ -592,11 +587,7 @@ fn card_awake(node: u32) -> bool {
     status == CR_SUCCESS && kind == DEVPROP_TYPE_BINARY && size == size_of::<CM_POWER_DATA>() as u32 && power.PD_MostRecentPowerState == PowerDeviceD0
 }
 
-fn temperature_targets<'a>(
-    cards: &'a [(u32, PciAddress)],
-    active: &'a [PciAddress],
-    awake: impl Fn(u32) -> bool,
-) -> Option<impl Iterator<Item = (u32, PciAddress)> + 'a> {
+fn temperature_targets<'a>(cards: &'a [(u32, PciAddress)], active: &'a [PciAddress], awake: impl Fn(u32) -> bool) -> Option<impl Iterator<Item = (u32, PciAddress)> + 'a> {
     let targets = cards.iter().copied().filter(|(_, pci)| active.contains(pci));
     // An SLI handle lookup can attach a second GPU. Skip the poll if any card's state is unknown or asleep.
     if !targets.clone().any(|_| true) || !cards.iter().all(|&(node, _)| awake(node)) {

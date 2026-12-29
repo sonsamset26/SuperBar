@@ -55,12 +55,7 @@ fn frame(f: &[u8], legacy: bool) -> Option<Buds> {
     };
     // 0 = not there; the Buds+ report 101 for an unknown case.
     let level = |i: usize| payload.get(i).filter(|&&v| (1..=100).contains(&v)).map(|&v| i32::from(v));
-    Some(Buds {
-        left: level(first).unwrap_or(-1),
-        right: level(first + 1).unwrap_or(-1),
-        case: (!legacy).then(|| level(first + 5)).flatten().map(|p| (p, false)),
-        ..Default::default()
-    })
+    Some(Buds { left: level(first).unwrap_or(-1), right: level(first + 1).unwrap_or(-1), case: (!legacy).then(|| level(first + 5)).flatten().map(|p| (p, false)), ..Default::default() })
 }
 
 fn find(stream: &[u8], legacy: bool) -> Option<Reading> {
@@ -68,9 +63,7 @@ fn find(stream: &[u8], legacy: bool) -> Option<Reading> {
 }
 
 fn read(d: &Device) -> Option<Reading> {
-    [(SERVICE, false), (SPP, false), (LEGACY, true)]
-        .into_iter()
-        .find_map(|(service, legacy)| Socket::connect(d.addr, service)?.read_until(3000, |b| find(b, legacy)))
+    [(SERVICE, false), (SPP, false), (LEGACY, true)].into_iter().find_map(|(service, legacy)| Socket::connect(d.addr, service)?.read_until(3000, |b| find(b, legacy)))
 }
 
 #[cfg(test)]

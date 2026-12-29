@@ -9,9 +9,7 @@
 //! build). No serial numbers, device paths or Bluetooth addresses.
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use windows::Win32::Devices::Properties::{
-    DEVPKEY_Device_BusReportedDeviceDesc, DEVPKEY_Device_Class, DEVPKEY_Device_DeviceDesc, DEVPKEY_Device_FriendlyName, DEVPKEY_Device_Service,
-};
+use windows::Win32::Devices::Properties::{DEVPKEY_Device_BusReportedDeviceDesc, DEVPKEY_Device_Class, DEVPKEY_Device_DeviceDesc, DEVPKEY_Device_FriendlyName, DEVPKEY_Device_Service};
 
 use crate::drivers::sdi::{CLASS_OF_DEVICE, DevNode, DevSet};
 use crate::hid::{self, HidColl};
@@ -107,10 +105,7 @@ fn interface_of(path: &str) -> i32 {
 
 fn node_name(n: &DevNode) -> String {
     // What the device itself reports (e.g. "Pulsar 8K Dongle"), else what Windows calls it.
-    n.string(&DEVPKEY_Device_BusReportedDeviceDesc)
-        .or_else(|| n.string(&DEVPKEY_Device_FriendlyName))
-        .or_else(|| n.string(&DEVPKEY_Device_DeviceDesc))
-        .unwrap_or_default()
+    n.string(&DEVPKEY_Device_BusReportedDeviceDesc).or_else(|| n.string(&DEVPKEY_Device_FriendlyName)).or_else(|| n.string(&DEVPKEY_Device_DeviceDesc)).unwrap_or_default()
 }
 
 /// Every device the user could mean: HID devices (also the ones another program holds), every USB
@@ -145,8 +140,7 @@ pub fn scan() -> Vec<Candidate> {
             let Some((vid, pid)) = parse_ids(&n.instance_id) else { continue };
             let class = n.string(&DEVPKEY_Device_Class).unwrap_or_default();
             let service = n.string(&DEVPKEY_Device_Service).unwrap_or_default();
-            let label =
-                format!("{}{}", if class.is_empty() { "unknown" } else { &class }, if service.is_empty() { String::new() } else { format!(" ({service})") });
+            let label = format!("{}{}", if class.is_empty() { "unknown" } else { &class }, if service.is_empty() { String::new() } else { format!(" ({service})") });
             let d = by_id.entry((vid, pid)).or_insert_with(|| Candidate { vid, pid, ..Default::default() });
             let is_interface = n.instance_id.to_ascii_uppercase().contains("&MI_");
             if !is_interface {

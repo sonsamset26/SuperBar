@@ -508,17 +508,7 @@ mod tests {
         let frosted = frost_backdrop(&raw, 24, 16, rgb(24, 24, 28), 176, false, &mut sc);
         assert_eq!(frosted.len(), 24 * 16);
         assert!(frosted.iter().all(|&p| p >> 24 == 255));
-        let bg = CardBg {
-            bx: 0,
-            bw: 24,
-            h: 16,
-            radius: 6,
-            bg: rgb(24, 24, 28),
-            border: rgb(70, 70, 80),
-            rim_top: Some(rgb(120, 120, 130)),
-            backdrop: Some(&frosted),
-            backdrop_w: 24,
-        };
+        let bg = CardBg { bx: 0, bw: 24, h: 16, radius: 6, bg: rgb(24, 24, 28), border: rgb(70, 70, 80), rim_top: Some(rgb(120, 120, 130)), backdrop: Some(&frosted), backdrop_w: 24 };
         let mut dst = vec![0u32; 24 * 16];
         compose_card(&mut dst, 24, 24, 16, &bg, &[], &mut sc);
         assert_eq!(dst[0] >> 24, 0);

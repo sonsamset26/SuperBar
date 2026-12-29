@@ -26,8 +26,8 @@
 //! keyboard service answers on \\.\pipe\bluecaster-service instead, which the same search finds.
 use windows::Win32::Foundation::{CloseHandle, GENERIC_READ, HANDLE};
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_WRITE_DATA, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE, FindClose, FindFirstFileW, FindNextFileW, OPEN_EXISTING, ReadFile, SECURITY_IDENTIFICATION,
-    SECURITY_SQOS_PRESENT, WIN32_FIND_DATAW, WriteFile,
+    CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE, FILE_WRITE_DATA, FindClose, FindFirstFileW, FindNextFileW, OPEN_EXISTING, ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT,
+    WIN32_FIND_DATAW, WriteFile,
 };
 use windows::Win32::System::Pipes::PeekNamedPipe;
 use windows::Win32::System::Threading::Sleep;
@@ -100,10 +100,7 @@ impl Pipe {
         let flags = FILE_FLAGS_AND_ATTRIBUTES(SECURITY_SQOS_PRESENT.0 | SECURITY_IDENTIFICATION.0);
         // shortcut: synchronous pipe, so a server that never takes the hello would hold the read of
         // the devices; use overlapped I/O if that is ever seen.
-        unsafe { CreateFileW(&path, GENERIC_READ.0 | FILE_WRITE_DATA.0, FILE_SHARE_MODE(0), None, OPEN_EXISTING, flags, None) }
-            .ok()
-            .filter(|h| !h.is_invalid())
-            .map(Self)
+        unsafe { CreateFileW(&path, GENERIC_READ.0 | FILE_WRITE_DATA.0, FILE_SHARE_MODE(0), None, OPEN_EXISTING, flags, None) }.ok().filter(|h| !h.is_invalid()).map(Self)
     }
 
     fn write_all(&self, data: &[u8]) -> bool {

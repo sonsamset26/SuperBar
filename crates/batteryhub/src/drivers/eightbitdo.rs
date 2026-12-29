@@ -134,9 +134,7 @@ fn poll_3106(ctx: &mut PollContext) {
     if ctx.is_claimed(VID, ULTIMATE_WIRED) {
         return;
     }
-    let colls = ctx.find(VID, ULTIMATE_WIRED, |c| {
-        matches!(c.page(), 0xFF7A | 0xFFA0) && c.usage() == 0x0001 && c.in_len() as usize >= LEN && c.out_len() as usize >= LEN
-    });
+    let colls = ctx.find(VID, ULTIMATE_WIRED, |c| matches!(c.page(), 0xFF7A | 0xFFA0) && c.usage() == 0x0001 && c.in_len() as usize >= LEN && c.out_len() as usize >= LEN);
     let Some((c, percent)) = colls.iter().find_map(|c| HidDev::open(c)?.ask(&REQUEST, REPLY_MS, parse).map(|p| (c, p))) else { return };
     let product = crate::hid::product_string(c);
     let name = match product.trim() {
@@ -144,16 +142,7 @@ fn poll_3106(ctx: &mut PollContext) {
         p if p.to_lowercase().starts_with("8bitdo") => p.to_string(),
         p => format!("8BitDo {p}"),
     };
-    let s = DeviceStatus {
-        key: "8bitdo:3106".into(),
-        name,
-        kind: DeviceKind::Gamepad,
-        via: "USB cable".into(),
-        percent,
-        hw: Some((VID, ULTIMATE_WIRED)),
-        grace_sec: 600,
-        ..Default::default()
-    };
+    let s = DeviceStatus { key: "8bitdo:3106".into(), name, kind: DeviceKind::Gamepad, via: "USB cable".into(), percent, hw: Some((VID, ULTIMATE_WIRED)), grace_sec: 600, ..Default::default() };
     ctx.add(s, VID, ULTIMATE_WIRED);
 }
 

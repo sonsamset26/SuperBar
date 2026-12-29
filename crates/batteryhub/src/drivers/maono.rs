@@ -42,12 +42,7 @@ pub fn parse(r: &[u8]) -> Option<i32> {
     if (end - 5) % 4 != 0 || u16::from_le_bytes([r[end], r[end + 1]]) != checksum(&r[..end]) {
         return None;
     }
-    r[5..end]
-        .chunks(4)
-        .find(|pair| u16::from_le_bytes([pair[0], pair[1]]) == BATTERY)
-        .map(|pair| u16::from_le_bytes([pair[2], pair[3]]))
-        .filter(|&v| v <= 100)
-        .map(i32::from)
+    r[5..end].chunks(4).find(|pair| u16::from_le_bytes([pair[0], pair[1]]) == BATTERY).map(|pair| u16::from_le_bytes([pair[2], pair[3]])).filter(|&v| v <= 100).map(i32::from)
 }
 
 pub fn poll(ctx: &mut PollContext) {

@@ -7,8 +7,8 @@ use std::sync::Mutex;
 use windows::Win32::Devices::DeviceAndDriverInstallation::{CM_DEVNODE_STATUS_FLAGS, CM_Get_DevNode_Status, CM_PROB, CR_SUCCESS, DN_HAS_PROBLEM};
 use windows::Win32::Devices::Properties::{DEVPKEY_Device_DeviceDesc, DEVPKEY_Device_FriendlyName, DEVPKEY_DeviceContainer_Category};
 
-use super::{baseus, moto_buds};
 use super::sdi::{BT_BATTERY, CLASS_OF_DEVICE, DevSet, IS_CONNECTED, container_of_interface, node_connected};
+use super::{baseus, moto_buds};
 use crate::ble;
 use crate::device::{DeviceKind, DeviceStatus, PollContext};
 use crate::hid;
@@ -55,13 +55,10 @@ fn kind_from_category(c: &str) -> DeviceKind {
 fn correct_known_kind(name: &str, detected: DeviceKind) -> DeviceKind {
     let name = name.trim().to_ascii_lowercase();
     let branded = name.strip_prefix("nuphy ");
-    let matches_model = |name: &str, model: &str| {
-        name == model || name.strip_prefix(model).is_some_and(|suffix| suffix.starts_with(' ') || suffix.starts_with('-'))
-    };
+    let matches_model = |name: &str, model: &str| name == model || name.strip_prefix(model).is_some_and(|suffix| suffix.starts_with(' ') || suffix.starts_with('-'));
     if matches_model(branded.unwrap_or(&name), "node 75")
         || matches_model(&name, "x87")
-        || branded.is_some_and(|n| ["air60", "air75", "air96", "halo65", "halo75", "halo96", "field75", "gem80", "kick75"]
-            .iter().any(|model| matches_model(n, model)))
+        || branded.is_some_and(|n| ["air60", "air75", "air96", "halo65", "halo75", "halo96", "field75", "gem80", "kick75"].iter().any(|model| matches_model(n, model)))
     {
         DeviceKind::Keyboard
     } else {
@@ -256,9 +253,7 @@ pub fn poll(ctx: &mut PollContext) {
     drop(sets);
     if complete {
         // Missing connection properties are inconclusive. Keep such devices eligible.
-        let active = container_addr.iter().chain(&container_le)
-            .filter(|(cid, _)| container_conn.get(*cid) != Some(&false))
-            .map(|(_, &addr)| addr);
+        let active = container_addr.iter().chain(&container_le).filter(|(cid, _)| container_conn.get(*cid) != Some(&false)).map(|(_, &addr)| addr);
         ble::retain_gatt_links(active);
     }
 
@@ -285,8 +280,7 @@ pub fn poll(ctx: &mut PollContext) {
         if !container_conn.get(cid).copied().unwrap_or(false) {
             continue;
         }
-        let phone = container_cod.get(cid).is_some_and(|&c| kind_from_class_of_device(c) == DeviceKind::Phone)
-            || container_cat.get(cid).is_some_and(|c| kind_from_category(c) == DeviceKind::Phone);
+        let phone = container_cod.get(cid).is_some_and(|&c| kind_from_class_of_device(c) == DeviceKind::Phone) || container_cat.get(cid).is_some_and(|c| kind_from_category(c) == DeviceKind::Phone);
         if !phone {
             continue;
         }
@@ -297,8 +291,7 @@ pub fn poll(ctx: &mut PollContext) {
         }
         let Some(&addr) = container_le.get(cid).or_else(|| container_addr.get(cid)) else { continue };
         if let Some(pct) = ble::read_gatt_battery(addr) {
-            battery
-                .insert(cid.clone(), Found { pct, name: strip_service_suffix(name.clone()), connected: true, measured_at: Some(crate::history::now_secs()) });
+            battery.insert(cid.clone(), Found { pct, name: strip_service_suffix(name.clone()), connected: true, measured_at: Some(crate::history::now_secs()) });
         }
     }
 
@@ -382,9 +375,7 @@ pub fn poll(ctx: &mut PollContext) {
                         m.remove(&addr);
                     }
                     apply_fast_pair(&mut s, &b);
-                } else if waited
-                    && let Ok(mut m) = misses.lock()
-                {
+                } else if waited && let Ok(mut m) = misses.lock() {
                     m.insert(addr, std::time::Instant::now());
                 }
             }

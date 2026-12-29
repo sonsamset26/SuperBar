@@ -118,11 +118,7 @@ pub fn pa(category: u8, seq: u8, len: u8, payload: &[u8]) -> Vec<u8> {
 
 /// Battery voltage from a GET_BATTERY reply; None when absent or not a plausible Li-Po voltage.
 pub fn parse_mv(r: &[u8]) -> Option<i32> {
-    r.windows(8).find_map(|w| {
-        (w[0] == 0x00 && w[1] == 0x07 && w[2] == 0x00 && w[3] == 0x06 && w[5] == 0x00)
-            .then(|| w[6] as i32 | (w[7] as i32) << 8)
-            .filter(|mv| (2500..=4500).contains(mv))
-    })
+    r.windows(8).find_map(|w| (w[0] == 0x00 && w[1] == 0x07 && w[2] == 0x00 && w[3] == 0x06 && w[5] == 0x00).then(|| w[6] as i32 | (w[7] as i32) << 8).filter(|mv| (2500..=4500).contains(mv)))
 }
 
 /// Voltage -> % (g435-battery-percentage's curve), piecewise linear.
@@ -146,12 +142,7 @@ pub fn poll(ctx: &mut PollContext) {
 }
 
 fn battery_status(base: DeviceStatus, mv: i32, measured_at: Option<u64>) -> DeviceStatus {
-    DeviceStatus {
-        percent: percent(mv),
-        measured_at,
-        millivolts: mv,
-        ..base
-    }
+    DeviceStatus { percent: percent(mv), measured_at, millivolts: mv, ..base }
 }
 
 // =========================== newer dongle: 046D:0ADF ===========================
@@ -234,8 +225,7 @@ pub(crate) fn poll_adf(ctx: &mut PollContext) {
             state.charge = ChargeEstimate::default();
         }
     }
-    let (mv, measured_at, charging_estimated) =
-        (state.mv, state.at.and_then(crate::device::measurement_time), state.charge.active(Instant::now()));
+    let (mv, measured_at, charging_estimated) = (state.mv, state.at.and_then(crate::device::measurement_time), state.charge.active(Instant::now()));
     drop(state);
     let base = DeviceStatus {
         key: "g435:0adf".into(),
@@ -396,11 +386,7 @@ fn acb_session(d: &HidDev) -> Option<AcbLink> {
         }
     };
     bridge_drain(d, 4);
-    if connected {
-        Some(AcbLink::Online(acb_read_battery(d)))
-    } else {
-        Some(AcbLink::Offline)
-    }
+    if connected { Some(AcbLink::Online(acb_read_battery(d))) } else { Some(AcbLink::Offline) }
 }
 
 fn acb_read_battery(d: &HidDev) -> Option<i32> {
@@ -437,11 +423,7 @@ fn acb_read(c: &HidColl) -> Option<AcbLink> {
     )
 }
 
-fn finish_bridge_session(
-    entered: BridgeResult,
-    read: impl FnOnce() -> Option<AcbLink>,
-    mut leave: impl FnMut(usize) -> bool,
-) -> Option<AcbLink> {
+fn finish_bridge_session(entered: BridgeResult, read: impl FnOnce() -> Option<AcbLink>, mut leave: impl FnMut(usize) -> bool) -> Option<AcbLink> {
     let result = match entered {
         BridgeResult::NotSent => return None,
         BridgeResult::Unconfirmed => {
@@ -548,10 +530,7 @@ impl AcbCache {
             return None;
         }
         if !cache.as_ref().is_some_and(|old| old.paths.iter().eq(colls.iter().map(|c| &c.path))) {
-            *cache = Some(Self {
-                paths: colls.iter().map(|c| c.path.clone()).collect(),
-                state: AcbState::default(),
-            });
+            *cache = Some(Self { paths: colls.iter().map(|c| c.path.clone()).collect(), state: AcbState::default() });
         }
         cache.as_mut().map(|cache| &mut cache.state)
     }
@@ -598,10 +577,14 @@ mod tests {
     fn cleanup_runs_after_a_confirmed_entry_but_not_if_entry_was_never_sent() {
         assert_eq!(finish_bridge_session(BridgeResult::NotSent, || panic!("not entered"), |_| panic!("not entered")), None);
         let mut attempts = Vec::new();
-        let result = finish_bridge_session(BridgeResult::Confirmed, || Some(AcbLink::Online(None)), |attempt| {
-            attempts.push(attempt);
-            attempt == 1
-        });
+        let result = finish_bridge_session(
+            BridgeResult::Confirmed,
+            || Some(AcbLink::Online(None)),
+            |attempt| {
+                attempts.push(attempt);
+                attempt == 1
+            },
+        );
         assert_eq!(result, Some(AcbLink::Online(None)));
         assert_eq!(attempts, [0, 1]);
     }

@@ -48,11 +48,7 @@ pub fn level(payload: &str) -> Option<i32> {
     if !payload.contains("\"GSI\"") {
         return None;
     }
-    payload
-        .split("\"240\":\"")
-        .skip(1)
-        .filter_map(|rest| rest.split_once('"').and_then(|(v, _)| v.parse::<i32>().ok()).filter(|v| (0..=100).contains(v)))
-        .last()
+    payload.split("\"240\":\"").skip(1).filter_map(|rest| rest.split_once('"').and_then(|(v, _)| v.parse::<i32>().ok()).filter(|v| (0..=100).contains(v))).last()
 }
 
 fn send(d: &HidDev, race: &[u8]) -> bool {
@@ -154,11 +150,7 @@ fn swarm_reply(bytes: &[u8]) -> Option<(i32, bool)> {
 fn ask_via_swarm(d: &HidDev, request: &[u8]) -> Option<(i32, bool)> {
     let dir = std::path::PathBuf::from(std::env::var_os("APPDATA")?).join(r"Turtle Beach\Swarm II\Log\STEALTH_PRO_II");
     // Swarm names each session YYYY_MM_DD_HH_MM_SS.txt.
-    let entry = std::fs::read_dir(dir)
-        .ok()?
-        .flatten()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()) && e.path().extension().is_some_and(|s| s == "txt"))
-        .max_by_key(|e| e.file_name())?;
+    let entry = std::fs::read_dir(dir).ok()?.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file()) && e.path().extension().is_some_and(|s| s == "txt")).max_by_key(|e| e.file_name())?;
     let mut log = std::fs::File::open(entry.path()).ok()?;
     log.seek(SeekFrom::End(0)).ok()?;
     if !d.write(request) {

@@ -102,15 +102,7 @@ fn poll_model(ctx: &mut PollContext, pid: u16, key: &str, name: &str) {
     if colls.is_empty() {
         return;
     }
-    let base = DeviceStatus {
-        key: key.into(),
-        name: name.into(),
-        kind: DeviceKind::Headset,
-        via: "2.4 GHz dongle".into(),
-        hw: Some((VID, pid)),
-        grace_sec: 120,
-        ..Default::default()
-    };
+    let base = DeviceStatus { key: key.into(), name: name.into(), kind: DeviceKind::Headset, via: "2.4 GHz dongle".into(), hw: Some((VID, pid)), grace_sec: 120, ..Default::default() };
     let s = match colls.iter().find_map(query) {
         Some(Answer::Battery { level, charging, full, mv }) => DeviceStatus { percent: level.unwrap_or(-1), charging, full, millivolts: mv, ..base },
         _ if pid == ESSENTIAL => return,

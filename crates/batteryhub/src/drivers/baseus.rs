@@ -29,8 +29,7 @@ use crate::ble;
 use crate::device::{Buds, DeviceKind, DeviceStatus, PollContext};
 
 const NAME: &str = "eli 10i fit";
-const SERVICES: [(u128, u128, u128); 1] =
-    [(0x53527AA4_29F7_AE11_4E74_997334782568, 0xEE684B1A_1E9B_ED3E_EE55_F894667E92AC, 0x654B749C_E37F_AE1F_EBAB_40CA133E3690)];
+const SERVICES: [(u128, u128, u128); 1] = [(0x53527AA4_29F7_AE11_4E74_997334782568, 0xEE684B1A_1E9B_ED3E_EE55_F894667E92AC, 0x654B749C_E37F_AE1F_EBAB_40CA133E3690)];
 const SCAN: Duration = Duration::from_secs(3);
 const REPLY: Duration = Duration::from_millis(2500);
 const CACHE_SECS: u64 = 300;
@@ -173,13 +172,7 @@ pub fn poll(ctx: &mut PollContext) {
         if at.elapsed().as_secs() > CACHE_SECS {
             continue;
         }
-        let buds = Buds {
-            left: got.left.unwrap_or(-1),
-            right: got.right.unwrap_or(-1),
-            left_charging: false,
-            right_charging: false,
-            case: got.case.map(|c| (c, false)),
-        };
+        let buds = Buds { left: got.left.unwrap_or(-1), right: got.right.unwrap_or(-1), left_charging: false, right_charging: false, case: got.case.map(|c| (c, false)) };
         let Some((percent, charging)) = buds.weaker() else { continue };
         let case = got.case.map(|c| format!("case {c}%")).unwrap_or_default();
         ctx.out.push(DeviceStatus {

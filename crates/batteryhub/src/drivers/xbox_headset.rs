@@ -220,8 +220,7 @@ fn enumerate() -> Vec<Seen> {
     SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
     type Callback = unsafe extern "system" fn(u64, *mut c_void, *mut c_void, u64, u32, u32);
     unsafe {
-        let register: unsafe extern "system" fn(*mut c_void, *mut c_void, u32, u32, u32, *mut c_void, Callback, *mut u64) -> HRESULT =
-            std::mem::transmute(slot(input, REGISTER_DEVICE_CALLBACK));
+        let register: unsafe extern "system" fn(*mut c_void, *mut c_void, u32, u32, u32, *mut c_void, Callback, *mut u64) -> HRESULT = std::mem::transmute(slot(input, REGISTER_DEVICE_CALLBACK));
         let mut token = 0u64;
         let null = std::ptr::null_mut();
         if register(input, null, ANY_KIND, STATUS_CONNECTED, BLOCKING_ENUMERATION, null, on_device, &mut token).is_err() {

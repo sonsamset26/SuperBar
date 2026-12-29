@@ -117,18 +117,7 @@ impl Item {
             let path = util::process_path(super::window_pid(self.window))?;
             crate::apps::icon(&path, 16, false)
         });
-        Some(Icon {
-            hwnd: self.window,
-            uid: self.uid,
-            guid,
-            pin_key: key,
-            tip,
-            image: image.map(Into::into),
-            hidden,
-            callback: self.callback,
-            version: self.version,
-            imported: true,
-        })
+        Some(Icon { hwnd: self.window, uid: self.uid, guid, pin_key: key, tip, image: image.map(Into::into), hidden, callback: self.callback, version: self.version, imported: true })
     }
 }
 

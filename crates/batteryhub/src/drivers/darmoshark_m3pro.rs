@@ -116,17 +116,7 @@ fn orbital_matching(c: &HidColl) -> bool {
 }
 
 fn report(ctx: &mut PollContext, pid: u16, via: &str, (percent, charging): (i32, bool)) {
-    let status = DeviceStatus {
-        key: KEY.into(),
-        name: NAME.into(),
-        via: via.into(),
-        kind: DeviceKind::Mouse,
-        percent,
-        charging,
-        hw: Some((VID, pid)),
-        grace_sec: GRACE_SEC,
-        ..Default::default()
-    };
+    let status = DeviceStatus { key: KEY.into(), name: NAME.into(), via: via.into(), kind: DeviceKind::Mouse, percent, charging, hw: Some((VID, pid)), grace_sec: GRACE_SEC, ..Default::default() };
     ctx.add(status, VID, pid);
 }
 

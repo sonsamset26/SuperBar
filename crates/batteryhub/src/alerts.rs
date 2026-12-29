@@ -558,9 +558,7 @@ impl Vibrations {
         if on_power || vibration.is_none() {
             self.repeats.remove(key);
         }
-        let Some(v) = vibration
-            .filter(|v| device.vibration_product() == Some(v.product) && crate::settings::is_low(device, v.pattern.threshold as i32) && !device.asleep)
-        else {
+        let Some(v) = vibration.filter(|v| device.vibration_product() == Some(v.product) && crate::settings::is_low(device, v.pattern.threshold as i32) && !device.asleep) else {
             self.cancel_key(key, false);
             if let Some(v) = vibration
                 && let Some(repeat) = self.repeats.get_mut(key)
@@ -686,8 +684,7 @@ mod tests {
     fn preferences_round_trip_and_reject_bad_fields() {
         let defaults = Preferences::default();
         assert_eq!(Preferences::decode(&defaults.encode()), Some(defaults));
-        let prefs =
-            Preferences { notify: false, notify_threshold: 45, vibration: Some(Vibration { product: VADER, enabled: true, pattern: Pattern::default() }) };
+        let prefs = Preferences { notify: false, notify_threshold: 45, vibration: Some(Vibration { product: VADER, enabled: true, pattern: Pattern::default() }) };
         assert_eq!(Preferences::decode(&prefs.encode()), Some(prefs));
         for invalid in ["", "2:0:40", "1:0:100", "1:0:40:", "1:2:40", "1:1:20:1:1:1:40:0:65:250:200:5", "1:1:20:1:1:1:40:2:65:250:200:5:1"] {
             assert_eq!(Preferences::decode(invalid), None, "{invalid}");

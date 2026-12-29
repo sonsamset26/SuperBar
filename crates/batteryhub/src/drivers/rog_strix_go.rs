@@ -133,15 +133,7 @@ pub fn poll(ctx: &mut PollContext) {
         if ctx.is_claimed(VID, pid) {
             continue;
         }
-        let base = DeviceStatus {
-            key: key.into(),
-            name: name.into(),
-            kind: DeviceKind::Headset,
-            via: "2.4 GHz dongle".into(),
-            hw: Some((VID, pid)),
-            grace_sec: 1800,
-            ..Default::default()
-        };
+        let base = DeviceStatus { key: key.into(), name: name.into(), kind: DeviceKind::Headset, via: "2.4 GHz dongle".into(), hw: Some((VID, pid)), grace_sec: 1800, ..Default::default() };
         let s = match colls.iter().find_map(read) {
             Some(Reply::Fresh(st)) if st.connected => {
                 let percent = step(st.millivolts, st.charging).map(|p| {
@@ -178,8 +170,7 @@ mod tests {
     #[test]
     fn decodes_a_real_answer() {
         // Read from a Strix Go 2.4 on battery: 3744 mV (Armoury Crate: 50 %), sleep timer 180.
-        let r =
-            frame(&[0xFF, 0x1B, 0x05, 0xFE, 0x12, 0x04, 0x1F, 0x14, 0x01, 0x03, 0x05, 0xA0, 0x0E, 0x40, 0x12, 0x01, 0x00, 0x17, 0x25, 0x05, 0x20, 0xB4, 0x00]);
+        let r = frame(&[0xFF, 0x1B, 0x05, 0xFE, 0x12, 0x04, 0x1F, 0x14, 0x01, 0x03, 0x05, 0xA0, 0x0E, 0x40, 0x12, 0x01, 0x00, 0x17, 0x25, 0x05, 0x20, 0xB4, 0x00]);
         let Some(Reply::Fresh(st)) = decode(&r) else { panic!() };
         assert_eq!(st, Status { connected: true, charging: false, millivolts: 3744 });
         assert_eq!(step(st.millivolts, st.charging), Some(50));
@@ -188,8 +179,7 @@ mod tests {
     #[test]
     fn decodes_charging() {
         // Read from the same headset on its cable: state 01, 3870 mV (Armoury Crate: 25 %).
-        let r =
-            frame(&[0xFF, 0x1B, 0x05, 0xFE, 0x12, 0x04, 0x1F, 0x14, 0x01, 0x0A, 0x01, 0x1E, 0x0F, 0x40, 0x12, 0x01, 0x01, 0x17, 0x25, 0x05, 0x20, 0xB4, 0x00]);
+        let r = frame(&[0xFF, 0x1B, 0x05, 0xFE, 0x12, 0x04, 0x1F, 0x14, 0x01, 0x0A, 0x01, 0x1E, 0x0F, 0x40, 0x12, 0x01, 0x01, 0x17, 0x25, 0x05, 0x20, 0xB4, 0x00]);
         let Some(Reply::Fresh(st)) = decode(&r) else { panic!() };
         assert_eq!(st, Status { connected: true, charging: true, millivolts: 3870 });
         assert_eq!(step(st.millivolts, st.charging), Some(25));
@@ -198,8 +188,7 @@ mod tests {
     #[test]
     fn stale_copy_and_foreign_frames() {
         // Read from the same dongle while the headset was switched off: the last copy, LN 01.
-        let r =
-            frame(&[0xFF, 0x01, 0x00, 0xFE, 0x12, 0x04, 0x1F, 0x14, 0x01, 0x03, 0x05, 0x7F, 0x0E, 0x40, 0x12, 0x01, 0x01, 0x17, 0x25, 0x05, 0x20, 0xB4, 0x00]);
+        let r = frame(&[0xFF, 0x01, 0x00, 0xFE, 0x12, 0x04, 0x1F, 0x14, 0x01, 0x03, 0x05, 0x7F, 0x0E, 0x40, 0x12, 0x01, 0x01, 0x17, 0x25, 0x05, 0x20, 0xB4, 0x00]);
         assert_eq!(decode(&r), Some(Reply::Stale));
         assert_eq!(decode(&frame(&[0xFE, 0x1B, 0x05, 0xFE])), None);
         assert_eq!(decode(&frame(&[0xFF, 0x1B, 0x05, 0xFD])), None);

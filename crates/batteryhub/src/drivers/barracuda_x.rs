@@ -165,8 +165,7 @@ impl Dongle {
     }
 
     fn remote(&mut self, on: bool) -> bool {
-        self.send(0x0E, &[0x02, 0xE1, on as u8], 800, |f, seq| f[10] == 0x0E && f[11] == 0x80 | seq)
-            .is_some_and(|f| f[12] == 0)
+        self.send(0x0E, &[0x02, 0xE1, on as u8], 800, |f, seq| f[10] == 0x0E && f[11] == 0x80 | seq).is_some_and(|f| f[12] == 0)
     }
 
     fn get(&mut self, cmd: u8) -> Option<u8> {

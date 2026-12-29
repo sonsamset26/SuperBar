@@ -267,20 +267,8 @@ pub fn run_standalone(args: &[String]) {
         let (w, h) = (wr.right - wr.left, wr.bottom - wr.top);
         let work = mi.rcWork;
         let (x, y) = (work.left + (work.right - work.left - w) / 2, work.top + (work.bottom - work.top - h) / 2);
-        let Ok(hwnd) = CreateWindowExW(
-            WINDOW_EX_STYLE::default(),
-            CLASS,
-            &windows::core::HSTRING::from(tr("Rename device - BatteryHub")),
-            style,
-            x,
-            y,
-            w,
-            h,
-            None,
-            None,
-            Some(hinst.into()),
-            None,
-        ) else {
+        let Ok(hwnd) = CreateWindowExW(WINDOW_EX_STYLE::default(), CLASS, &windows::core::HSTRING::from(tr("Rename device - BatteryHub")), style, x, y, w, h, None, None, Some(hinst.into()), None)
+        else {
             return;
         };
         let theme = Theme::current();

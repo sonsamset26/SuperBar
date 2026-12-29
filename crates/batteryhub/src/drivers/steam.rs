@@ -89,9 +89,7 @@ pub fn pick<'a>(colls: &'a [HidColl], pid: u16, iface: i32) -> Option<&'a HidCol
             3
         }
     }
-    colls.iter()
-        .filter(|c| c.vid == VID && c.pid == pid && c.iface == iface && c.in_len() > 0)
-        .min_by_key(|c| (rank(c), c.path.len()))
+    colls.iter().filter(|c| c.vid == VID && c.pid == pid && c.iface == iface && c.in_len() > 0).min_by_key(|c| (rank(c), c.path.len()))
 }
 
 #[derive(Clone, Copy, Default)]
@@ -138,15 +136,8 @@ fn listen(c: &HidColl, wait_battery: bool) -> Option<Reading> {
 /// One device entry for a slot, from this read and the value kept from earlier reads.
 /// None means there is nothing to show yet.
 fn status(key: &str, pid: u16, r: &Reading, last: Option<TimedBattery>) -> Option<DeviceStatus> {
-    let base = DeviceStatus {
-        key: key.into(),
-        name: "Steam Controller".into(),
-        kind: DeviceKind::Gamepad,
-        via: "2.4 GHz receiver".into(),
-        hw: Some((VID, pid)),
-        grace_sec: GRACE_SEC,
-        ..Default::default()
-    };
+    let base =
+        DeviceStatus { key: key.into(), name: "Steam Controller".into(), kind: DeviceKind::Gamepad, via: "2.4 GHz receiver".into(), hw: Some((VID, pid)), grace_sec: GRACE_SEC, ..Default::default() };
     if r.wireless == Some(WIRELESS_DISCONNECTED) {
         return Some(DeviceStatus { connected: false, ..base });
     }
@@ -157,10 +148,7 @@ fn status(key: &str, pid: u16, r: &Reading, last: Option<TimedBattery>) -> Optio
         return Some(DeviceStatus { percent: level, measured_at: Some(at), connected: false, ..base });
     }
     let Some(((level, charging, full), at)) = r.battery.or(last) else {
-        return Some(DeviceStatus {
-            level_text: crate::i18n::tr("waiting for battery level"),
-            ..base
-        });
+        return Some(DeviceStatus { level_text: crate::i18n::tr("waiting for battery level"), ..base });
     };
     Some(DeviceStatus { percent: level, measured_at: Some(at), charging, full, ..base })
 }

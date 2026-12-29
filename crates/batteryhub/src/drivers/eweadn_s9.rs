@@ -37,13 +37,7 @@ const EWEADN: [(u16, &str, bool); 8] = [
     (0x108D, "EWEADN S9 Ultra+", true),
 ];
 /// The same frames with sequence number 2.
-const SEQ2: [(u16, &str, bool); 5] = [
-    (0x101F, "MACHENIKE L9 X1", false),
-    (0x1020, "MACHENIKE L9 X1", true),
-    (0x104F, "MACHENIKE L9 X1", true),
-    (0x1019, "RK M3", false),
-    (0x102A, "RK M3", true),
-];
+const SEQ2: [(u16, &str, bool); 5] = [(0x101F, "MACHENIKE L9 X1", false), (0x1020, "MACHENIKE L9 X1", true), (0x104F, "MACHENIKE L9 X1", true), (0x1019, "RK M3", false), (0x102A, "RK M3", true)];
 
 pub fn request(cmd: u8, sub: u8, seq: u8) -> [u8; LEN] {
     let mut r = [0u8; LEN];

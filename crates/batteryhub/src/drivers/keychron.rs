@@ -150,9 +150,7 @@ const K10_HE_ANSI: u16 = 0x0EA0;
 const K10_LISTEN_AGAIN: Duration = Duration::from_secs(5 * 60);
 
 fn lists_k10_ansi(slots: &[u8]) -> bool {
-    slots.starts_with(&[CMD_SLOTS]) && slots.len() >= 2 && slots[2..].chunks_exact(5)
-        .take(usize::from(slots[1]).min(5))
-        .any(|slot| slot[..4] == [0x34, 0x34, 0xA0, 0x0E])
+    slots.starts_with(&[CMD_SLOTS]) && slots.len() >= 2 && slots[2..].chunks_exact(5).take(usize::from(slots[1]).min(5)).any(|slot| slot[..4] == [0x34, 0x34, 0xA0, 0x0E])
 }
 
 fn parse_k10_push(report: &[u8]) -> Option<KeyboardReading> {
@@ -205,11 +203,10 @@ fn poll_keyboard(ctx: &mut PollContext, rpid: u16) {
         return;
     }
     // After the link has been idle the first request can be lost while it wakes up.
-    let Some(b) = push.or_else(|| {
-        raw_query(&d, CMD_BATTERY, 400).or_else(|| raw_query(&d, CMD_BATTERY, 400)).and_then(|r| parse_keyboard(&r))
-    }) else {
-        if !st.answered.contains(&kb) { // fixes keychron disconnects
-            st.retry.insert(kb, Instant::now() + KB_RETRY_AFTER); 
+    let Some(b) = push.or_else(|| raw_query(&d, CMD_BATTERY, 400).or_else(|| raw_query(&d, CMD_BATTERY, 400)).and_then(|r| parse_keyboard(&r))) else {
+        if !st.answered.contains(&kb) {
+            // fixes keychron disconnects
+            st.retry.insert(kb, Instant::now() + KB_RETRY_AFTER);
         }
         return;
     };
@@ -221,13 +218,7 @@ fn poll_keyboard(ctx: &mut PollContext, rpid: u16) {
         0x0A80..=0x0A85 => "Keychron K8 Max",
         _ => "Keychron keyboard",
     };
-    let s = DeviceStatus {
-        percent: b.percent as i32,
-        millivolts: b.millivolts,
-        charging: b.charging,
-        full: b.full,
-        ..base(key(kb), name, DeviceKind::Keyboard, rpid)
-    };
+    let s = DeviceStatus { percent: b.percent as i32, millivolts: b.millivolts, charging: b.charging, full: b.full, ..base(key(kb), name, DeviceKind::Keyboard, rpid) };
     ctx.add(s, VID, rpid);
 }
 
@@ -280,11 +271,7 @@ pub fn poll(ctx: &mut PollContext) {
         }
         let colls = ctx.find(VID, rpid, |c| c.page() == 0x008C && c.feat_len() >= 16);
         if let Some(m) = colls.iter().find_map(read_mouse) {
-            let s = DeviceStatus {
-                percent: m.percent as i32,
-                charging: m.charging,
-                ..base(format!("keychron:{}", hex4(m.pid)), mouse_name(m.pid), DeviceKind::Mouse, rpid)
-            };
+            let s = DeviceStatus { percent: m.percent as i32, charging: m.charging, ..base(format!("keychron:{}", hex4(m.pid)), mouse_name(m.pid), DeviceKind::Mouse, rpid) };
             ctx.add(s, VID, rpid);
             continue;
         }

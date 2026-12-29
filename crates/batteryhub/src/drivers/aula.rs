@@ -38,13 +38,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINF
 /// in HaloBattery (#378 there) and FerrisPulse; not tried on hardware here.
 /// 258A:01BB is a MCHOSE G98 Pro received on a SinoWealth-based dongle: it answers the same
 /// getBattery frame on ff02:0002 (verified on hardware here: 83 %, flags 0x00, checksum ok).
-const RECEIVERS: [(u16, u16); 5] = [
-    (0x3554, 0xFA09),
-    (0x3554, 0xFB40),
-    (0x41E4, 0x2001),
-    (0x41E4, 0x2004),
-    (0x258A, 0x01BB),
-];
+const RECEIVERS: [(u16, u16); 5] = [(0x3554, 0xFA09), (0x3554, 0xFB40), (0x41E4, 0x2001), (0x41E4, 0x2004), (0x258A, 0x01BB)];
 const REPORT: u8 = 0x13;
 const CMD_IDENTITY: u8 = 0x05;
 const CMD_BATTERY: u8 = 0x4A;
@@ -52,7 +46,7 @@ const LEN: usize = 20;
 /// Models the BY device-info reply names, on receivers that many keyboards share: ((VID, PID),
 /// the receiver's USB product name, the reply's six model bytes, the keyboard's name).
 const MODELS: [((u16, u16), &str, [u8; 6], &str); 2] = [
-    ((0x41E4, 0x2001), "MCHOSE 2.4G Wireless", [0x03, 0, 0, 0, 0x03, 0x35], "MCHOSE G75 PRO V2"), // #892
+    ((0x41E4, 0x2001), "MCHOSE 2.4G Wireless", [0x03, 0, 0, 0, 0x03, 0x35], "MCHOSE G75 PRO V2"),    // #892
     ((0x3554, 0xFA09), "2.4G Wireless Receiver", [0x03, 0, 0, 0, 0x03, 0x1A], "Cyberlynx RX75 Pro"), // #891
 ];
 const IDENTITY_RETRY: Duration = Duration::from_secs(5 * 60);
@@ -192,9 +186,7 @@ fn is_by_collection(c: &HidColl) -> bool {
 
 fn receiver_model(c: &HidColl, d: &HidDev, product: &str) -> Option<[u8; 6]> {
     let id = (c.vid, c.pid);
-    if !MODELS.iter().any(|m| m.0 == id && product.trim().eq_ignore_ascii_case(m.1))
-        || (c.iface, c.page(), c.in_len() as usize, c.out_len() as usize) != (1, 0xFF02, LEN, LEN)
-    {
+    if !MODELS.iter().any(|m| m.0 == id && product.trim().eq_ignore_ascii_case(m.1)) || (c.iface, c.page(), c.in_len() as usize, c.out_len() as usize) != (1, 0xFF02, LEN, LEN) {
         return None;
     }
     let now = Instant::now();

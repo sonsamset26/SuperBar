@@ -105,10 +105,7 @@ mod tests {
     }
 
     fn context() -> PollContext {
-        PollContext {
-            colls: [RECEIVER, CABLE].into_iter().map(|pid| HidColl { vid: VID, pid, usage_page: 0xFFCA, usage_id: 1, ..Default::default() }).collect(),
-            ..Default::default()
-        }
+        PollContext { colls: [RECEIVER, CABLE].into_iter().map(|pid| HidColl { vid: VID, pid, usage_page: 0xFFCA, usage_id: 1, ..Default::default() }).collect(), ..Default::default() }
     }
 
     #[test]

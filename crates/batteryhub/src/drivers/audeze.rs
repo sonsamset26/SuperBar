@@ -22,14 +22,8 @@ use crate::util::{Deadline, hex4, sleep_ms};
 const VID: u16 = 0x3329;
 /// The cables (4B1A, 4B1E; same collections, as the original C++ BatteryHub and HaloBattery read
 /// them) come first and share the dongle's entry.
-const MODELS: [(u16, &str); 6] = [
-    (0x4B1A, "Audeze Maxwell"),
-    (0x4B1E, "Audeze Maxwell (Xbox)"),
-    (0x4B19, "Audeze Maxwell"),
-    (0x4B18, "Audeze Maxwell (Xbox)"),
-    (0x4B29, "Audeze Maxwell 2"),
-    (0x4B28, "Audeze Maxwell 2 (Xbox)"),
-];
+const MODELS: [(u16, &str); 6] =
+    [(0x4B1A, "Audeze Maxwell"), (0x4B1E, "Audeze Maxwell (Xbox)"), (0x4B19, "Audeze Maxwell"), (0x4B18, "Audeze Maxwell (Xbox)"), (0x4B29, "Audeze Maxwell 2"), (0x4B28, "Audeze Maxwell 2 (Xbox)")];
 const REQUEST: [u8; 10] = [0x06, 0x07, 0x80, 0x05, 0x5A, 0x03, 0x00, 0xD6, 0x0C, 0x00];
 const ATTEMPTS: usize = 3;
 const REPLY_MS: u64 = 1250;

@@ -32,14 +32,7 @@ const FEEDBACK_HOLD: Duration = Duration::from_secs(2);
 const FEEDBACK_FADE: Duration = Duration::from_millis(450);
 const SAVE: u16 = 1;
 const CANCEL: u16 = 2;
-const FIELDS: [&str; 6] = [
-    n_("Vibration threshold (%)"),
-    n_("Number of pulses"),
-    n_("Intensity (%)"),
-    n_("Pulse duration (ms)"),
-    n_("Pause between pulses (ms)"),
-    n_("Repeat (minutes, 0 for once)"),
-];
+const FIELDS: [&str; 6] = [n_("Vibration threshold (%)"), n_("Number of pulses"), n_("Intensity (%)"), n_("Pulse duration (ms)"), n_("Pause between pulses (ms)"), n_("Repeat (minutes, 0 for once)")];
 
 type Preview<'a> = dyn Fn(Pattern) -> Result<Receiver<PlaybackResult>, PlaybackError> + 'a;
 
@@ -81,9 +74,7 @@ impl Drop for State<'_> {
 
 pub fn show(owner: HWND, device: &DeviceStatus, settings_key: &str, preview: &Preview<'_>) -> bool {
     let prefs = settings::battery_alerts(settings_key, &device.key);
-    show_dialog(owner, &device.name, prefs, device.vibration_product(), preview, &|prefs| {
-        settings::set_battery_alerts(settings_key, &device.key, prefs)
-    })
+    show_dialog(owner, &device.name, prefs, device.vibration_product(), preview, &|prefs| settings::set_battery_alerts(settings_key, &device.key, prefs))
 }
 
 /// Edits the Windows notification settings without a device or vibration controls.
@@ -91,36 +82,10 @@ pub fn edit_notifications(owner: HWND, name: &str, prefs: Preferences, save: &Sa
     show_dialog(owner, name, prefs, None, &|_| Err(PlaybackError::Unmatched), save)
 }
 
-fn show_dialog(
-    owner: HWND,
-    name: &str,
-    prefs: Preferences,
-    product: Option<Product>,
-    preview: &Preview<'_>,
-    save: &SavePreferences<'_>,
-) -> bool {
+fn show_dialog(owner: HWND, name: &str, prefs: Preferences, product: Option<Product>, preview: &Preview<'_>, save: &SavePreferences<'_>) -> bool {
     let template = template(name, prefs, product);
-    let state = RefCell::new(State {
-        save,
-        prefs,
-        product,
-        preview,
-        result: None,
-        theme: Theme::current(),
-        bg: HBRUSH::default(),
-        card: HBRUSH::default(),
-        fonts: Fonts::default(),
-        feedback: None,
-    });
-    unsafe {
-        DialogBoxIndirectParamW(
-            GetModuleHandleW(None).ok().map(Into::into),
-            template.as_ptr().cast(),
-            Some(owner),
-            Some(dialog_proc),
-            LPARAM((&raw const state) as isize),
-        ) == SAVE as isize
-    }
+    let state = RefCell::new(State { save, prefs, product, preview, result: None, theme: Theme::current(), bg: HBRUSH::default(), card: HBRUSH::default(), fonts: Fonts::default(), feedback: None });
+    unsafe { DialogBoxIndirectParamW(GetModuleHandleW(None).ok().map(Into::into), template.as_ptr().cast(), Some(owner), Some(dialog_proc), LPARAM((&raw const state) as isize)) == SAVE as isize }
 }
 
 #[derive(Debug)]
@@ -222,15 +187,7 @@ impl State<'_> {
         let cards = [RECT { left: 12, top: 34, right: 248, bottom: 81 }, RECT { left: 12, top: 88, right: 248, bottom: 216 }];
         for mut card in cards.into_iter().take(if self.product.is_some() { 2 } else { 1 }) {
             let _ = unsafe { MapDialogRect(hwnd, &mut card) };
-            buffer.card(
-                card.left as f32,
-                card.top as f32,
-                (card.right - card.left) as f32,
-                (card.bottom - card.top) as f32,
-                8.0 * scale,
-                self.theme.card,
-                self.theme.stroke,
-            );
+            buffer.card(card.left as f32, card.top as f32, (card.right - card.left) as f32, (card.bottom - card.top) as f32, 8.0 * scale, self.theme.card, self.theme.stroke);
         }
         let focus = unsafe { GetFocus() };
         for id in std::iter::once(NOTIFY_LEVEL).chain(FIRST_FIELD..TEST) {
@@ -265,13 +222,7 @@ impl State<'_> {
             if on {
                 buffer.rrect(inset, top, side, side, 4.0 * scale, self.theme.accent, 1.0);
                 let icon = self.fonts.get(px(11.0), 400, Face::Icons);
-                buffer.text(
-                    "\u{E73E}",
-                    icon,
-                    self.theme.on_accent,
-                    rect(inset as i32, top.round() as i32, side as i32, side as i32),
-                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-                );
+                buffer.text("\u{E73E}", icon, self.theme.on_accent, rect(inset as i32, top.round() as i32, side as i32, side as i32), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             } else {
                 let fill = if hot { self.theme.card_hover } else { self.theme.card };
                 buffer.card(inset, top, side, side, 4.0 * scale, fill, self.theme.faint);
@@ -340,16 +291,7 @@ unsafe extern "system" fn dialog_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 let Some(header) = (lp.0 as *const NMHDR).as_ref() else { return 0 };
                 if header.code == NM_CUSTOMDRAW && matches!(header.idFrom as u16, NOTIFY | VIBRATE) {
                     let draw = &*(lp.0 as *const NMCUSTOMDRAW);
-                    if draw.dwDrawStage == CDDS_PREPAINT
-                        && s.paint_button(
-                            hwnd,
-                            header.idFrom as u16,
-                            draw.hdc,
-                            draw.rc,
-                            draw.uItemState.0 & CDIS_FOCUS.0 != 0,
-                            draw.uItemState.0 & CDIS_HOT.0 != 0,
-                        )
-                    {
+                    if draw.dwDrawStage == CDDS_PREPAINT && s.paint_button(hwnd, header.idFrom as u16, draw.hdc, draw.rc, draw.uItemState.0 & CDIS_FOCUS.0 != 0, draw.uItemState.0 & CDIS_HOT.0 != 0) {
                         SetWindowLongPtrW(hwnd, WINDOW_LONG_PTR_INDEX(0), CDRF_SKIPDEFAULT as isize);
                         return 1;
                     }
@@ -358,14 +300,7 @@ unsafe extern "system" fn dialog_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             }
             WM_DRAWITEM => {
                 let Some(draw) = (lp.0 as *const DRAWITEMSTRUCT).as_ref() else { return 0 };
-                return s.paint_button(
-                    hwnd,
-                    draw.CtlID as u16,
-                    draw.hDC,
-                    draw.rcItem,
-                    draw.itemState.0 & ODS_FOCUS.0 != 0,
-                    draw.itemState.0 & (ODS_HOTLIGHT.0 | ODS_SELECTED.0) != 0,
-                ) as isize;
+                return s.paint_button(hwnd, draw.CtlID as u16, draw.hDC, draw.rcItem, draw.itemState.0 & ODS_FOCUS.0 != 0, draw.itemState.0 & (ODS_HOTLIGHT.0 | ODS_SELECTED.0) != 0) as isize;
             }
             WM_CTLCOLORDLG | WM_CTLCOLORSTATIC | WM_CTLCOLORBTN | WM_CTLCOLOREDIT => {
                 let id = GetDlgCtrlID(HWND(lp.0 as *mut _)) as u16;

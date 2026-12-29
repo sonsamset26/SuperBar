@@ -12,9 +12,7 @@
 //! implemented here from those facts, no code taken. Only these two reads are sent. The headset also
 //! pushes unsolicited frames, which are skipped. While ATK's own app holds the port, the headset is
 //! not read.
-use windows::Win32::Devices::Communication::{
-    COMMTIMEOUTS, DCB, GetCommState, NOPARITY, ONESTOPBIT, PURGE_RXCLEAR, PURGE_TXCLEAR, PurgeComm, SetCommState, SetCommTimeouts,
-};
+use windows::Win32::Devices::Communication::{COMMTIMEOUTS, DCB, GetCommState, NOPARITY, ONESTOPBIT, PURGE_RXCLEAR, PURGE_TXCLEAR, PurgeComm, SetCommState, SetCommTimeouts};
 use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
 use windows::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, HANDLE};
 use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE, OPEN_EXISTING, ReadFile, WriteFile};
@@ -78,11 +76,7 @@ fn ports(pid: u16) -> Vec<String> {
 pub(crate) fn com_ports(vid: u16, pid: u16) -> Vec<String> {
     let Some(set) = DevSet::present(Some("USB")) else { return Vec::new() };
     let id = format!("VID_{}&PID_{}", hex4(vid), hex4(pid));
-    set.nodes()
-        .iter()
-        .filter(|n| n.instance_id.to_ascii_uppercase().contains(&id))
-        .filter_map(|n| n.string(&DEVPKEY_Device_FriendlyName).and_then(|f| port_from_name(&f)))
-        .collect()
+    set.nodes().iter().filter(|n| n.instance_id.to_ascii_uppercase().contains(&id)).filter_map(|n| n.string(&DEVPKEY_Device_FriendlyName).and_then(|f| port_from_name(&f))).collect()
 }
 
 pub(crate) struct Serial(HANDLE);
@@ -97,9 +91,7 @@ impl Serial {
     pub(crate) fn open_at(port: &str, baud: u32) -> Option<Self> {
         let path = HSTRING::from(format!("\\\\.\\{port}"));
         // Exclusive open: fails while ATK's app (or anything else) uses the port.
-        let h = unsafe { CreateFileW(&path, GENERIC_READ.0 | GENERIC_WRITE.0, FILE_SHARE_MODE(0), None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) }
-            .ok()
-            .filter(|h| !h.is_invalid())?;
+        let h = unsafe { CreateFileW(&path, GENERIC_READ.0 | GENERIC_WRITE.0, FILE_SHARE_MODE(0), None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) }.ok().filter(|h| !h.is_invalid())?;
         let s = Serial(h);
         let mut dcb = DCB { DCBlength: size_of::<DCB>() as u32, ..Default::default() };
         unsafe { GetCommState(h, &mut dcb) }.ok()?;

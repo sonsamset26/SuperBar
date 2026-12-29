@@ -40,15 +40,7 @@ fn listen<T>(c: &HidColl, parse: impl Fn(&[u8]) -> Option<T>, keep: impl Fn(T) -
 }
 
 fn status(key: &str, name: &str, kind: DeviceKind, cable: bool, hw: (u16, u16)) -> DeviceStatus {
-    DeviceStatus {
-        key: key.into(),
-        name: name.into(),
-        kind,
-        via: if cable { "USB cable" } else { "2.4 GHz receiver" }.into(),
-        hw: Some(hw),
-        grace_sec: 1800,
-        ..Default::default()
-    }
+    DeviceStatus { key: key.into(), name: name.into(), kind, via: if cable { "USB cable" } else { "2.4 GHz receiver" }.into(), hw: Some(hw), grace_sec: 1800, ..Default::default() }
 }
 
 /// `04 LL 01 01 PP CC ..`: (level, charging); LL = 0 is a stale frame of the unused link.

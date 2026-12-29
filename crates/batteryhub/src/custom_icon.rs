@@ -5,13 +5,13 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
-use windows::core::{HSTRING, Interface};
 use windows::Win32::Foundation::GENERIC_READ;
 use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICBitmapSource, IWICImagingFactory, WICBitmapDitherTypeNone,
-    WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnLoad,
+    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICBitmapSource, IWICImagingFactory, WICBitmapDitherTypeNone, WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom,
+    WICDecodeMetadataCacheOnLoad,
 };
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
+use windows::core::{HSTRING, Interface};
 
 /// A decoded icon: `w * h` premultiplied ARGB pixels (alpha in the high byte), top-down.
 #[derive(Clone, Debug, PartialEq)]
@@ -69,9 +69,7 @@ fn decode(path: &str, size: u32) -> Option<Sprite> {
 unsafe fn decode_inner(path: &str, size: u32) -> Option<Sprite> {
     unsafe {
         let factory: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
-        let dec = factory
-            .CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnLoad)
-            .ok()?;
+        let dec = factory.CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnLoad).ok()?;
         let frame = dec.GetFrame(0).ok()?;
         let source: IWICBitmapSource = frame.cast().ok()?;
         let (mut w, mut h) = (0u32, 0u32);
@@ -90,22 +88,11 @@ unsafe fn decode_inner(path: &str, size: u32) -> Option<Sprite> {
             source
         };
         let conv = factory.CreateFormatConverter().ok()?;
-        conv.Initialize(
-            &scaled,
-            &GUID_WICPixelFormat32bppPBGRA,
-            WICBitmapDitherTypeNone,
-            None,
-            0.0,
-            WICBitmapPaletteTypeCustom,
-        )
-        .ok()?;
+        conv.Initialize(&scaled, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).ok()?;
         let mut bytes = vec![0u8; (sw * sh * 4) as usize];
         conv.CopyPixels(std::ptr::null(), sw * 4, &mut bytes).ok()?;
         // WIC delivers premultiplied B, G, R, A; the canvas uses premultiplied A, R, G, B.
-        let px = bytes
-            .chunks_exact(4)
-            .map(|c| u32::from_be_bytes([c[3], c[2], c[1], c[0]]))
-            .collect();
+        let px = bytes.chunks_exact(4).map(|c| u32::from_be_bytes([c[3], c[2], c[1], c[0]])).collect();
         Some(Sprite { w: sw as i32, h: sh as i32, px })
     }
 }

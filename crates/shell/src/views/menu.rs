@@ -3,7 +3,7 @@ use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
-use smooth_core::config::{AtRest, Bar, Calendar, Config, DateShows, Detail, Engine};
+use smooth_core::config::{AtRest, Bar, Calendar, Config, DateShows, Detail, Engine, Island};
 use smooth_core::i18n::tr;
 use smooth_core::jumps;
 use smooth_core::removal::{self, Remove};
@@ -19,7 +19,7 @@ struct Item {
     act: Act,
     bad: bool,
 }
-const ROW: f32 = 34.0;
+const ROW: f32 = 36.0;
 const GAP: f32 = 9.0;
 /// Marks a line that only says something.
 const QUESTION: char = ' ';
@@ -178,6 +178,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             v.extend([
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
                 i(g::ISLANDS, tr("What is on the bar"), Act::Open(What::Settings(Page::Islands))),
+                i(g::PICTURE, "Hình nền & Nền động", Act::Open(What::Widget(Island::Wallpaper))),
                 None,
                 i(g::SPEED, tr("Task Manager"), Act::Url(smooth_platform::util::system("taskmgr.exe"))),
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
@@ -429,9 +430,9 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
     }
     let v = items(st, ctx, m);
     let w = v.iter().flatten().map(|i| match i.glyph {
-        QUESTION => sh.measure(&i.label, 13.0, 600, None).0 - 28.0,
-        NOTE => sh.measure(&i.label, 12.0, 400, None).0 - 28.0,
-        _ => sh.measure(&i.label, 13.0, 400, None).0,
+        QUESTION => sh.measure(&i.label, 14.0, 600, None).0 - 28.0,
+        NOTE => sh.measure(&i.label, 13.0, 400, None).0 - 28.0,
+        _ => sh.measure(&i.label, 14.0, 400, None).0,
     });
     let cols = columns(m);
     let w = w.fold(if cols > 1 { 0.0 } else { 120.0 }, f32::max).min(if matches!(m, Menu::App(_)) { 400.0 } else { 320.0 });
@@ -470,11 +471,11 @@ fn rows(ui: &mut Ui, mut a: Rect, items: Vec<Option<Item>>, row: f32) {
             continue;
         };
         if i.glyph == NOTE {
-            ui.text(&i.label, rect(r.x + 11.0, r.y - 5.0, r.w - 22.0, 18.0), 12.0, 400, c.dim);
+            ui.text(&i.label, rect(r.x + 11.0, r.y - 5.0, r.w - 22.0, 20.0), 13.0, 400, c.dim);
             continue;
         }
         if i.glyph == QUESTION {
-            ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
+            ui.text(&i.label, r.inset(11.0, 0.0), 14.0, 600, c.text);
             continue;
         }
         ui.spot(r, &i.label, 11.0, i.act);
@@ -482,10 +483,10 @@ fn rows(ui: &mut Ui, mut a: Rect, items: Vec<Option<Item>>, row: f32) {
         let col = if i.bad { c.bad } else { c.text };
         let place = q.cut_left(16.0);
         if i.glyph != NONE {
-            ui.p.icon(i.glyph, place, 14.0, if i.bad { c.bad } else { c.dim });
+            ui.p.icon(i.glyph, place, 15.0, if i.bad { c.bad } else { c.dim });
         }
         q.cut_left(12.0);
-        ui.text(&i.label, q, 13.0, 400, col);
+        ui.text(&i.label, q, 14.0, 400, col);
     }
 }
 

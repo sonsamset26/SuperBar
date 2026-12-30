@@ -15,9 +15,9 @@ use smooth_core::usage::seats;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
-pub const W: f32 = 880.0;
-pub const H: f32 = 620.0;
-const NAV: f32 = 216.0;
+pub const W: f32 = 920.0;
+pub const H: f32 = 660.0;
+const NAV: f32 = 232.0;
 const ROW_PAD: f32 = 16.0;
 const ROW_RADIUS: f32 = 14.0;
 
@@ -48,11 +48,11 @@ pub fn draw(ui: &mut Ui, p: Page) {
     top.cut_left(8.0);
     mark(ui, top.cut_left(22.0).center(20.0, 20.0));
     top.cut_left(10.0);
-    ui.text(smooth_core::APP, top, 15.0, 600, c.text);
+    ui.text(smooth_core::APP, top, 16.0, 600, c.text);
     nav.cut_top(4.0);
-    ui.field(nav.cut_top(34.0), Field::Find, tr("Find a setting"), Some(g::SEARCH), 13.0);
+    ui.field(nav.cut_top(36.0), Field::Find, tr("Find a setting"), Some(g::SEARCH), 14.0);
     nav.cut_top(8.0);
-    let step = (nav.h / Page::ALL.len() as f32).min(38.0);
+    let step = (nav.h / Page::ALL.len() as f32).min(40.0);
     let finding = finding(ui.st);
     for x in Page::ALL {
         let r = nav.cut_top(step).inset(0.0, 1.0);
@@ -63,9 +63,9 @@ pub fn draw(ui: &mut Ui, p: Page) {
         }
         ui.spot(r, name, 12.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
         let mut q = r.inset(11.0, 0.0);
-        ui.p.icon(gl, q.cut_left(18.0), 15.0, if on { c.accent } else { c.dim });
+        ui.p.icon(gl, q.cut_left(18.0), 16.0, if on { c.accent } else { c.dim });
         q.cut_left(11.0);
-        ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
+        ui.text(name, q, 14.5, if on { 600 } else { 400 }, c.text);
         if x == Page::About && ui.st.update.newer().is_some() {
             ui.p.circle(r.right() - 14.0, r.cy(), 3.5, c.accent);
         }
@@ -73,7 +73,9 @@ pub fn draw(ui: &mut Ui, p: Page) {
     ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
-    ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
+    ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::CloseSettings);
+    head.cut_right(4.0);
+    ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), '\u{E921}', "Thu nhỏ", Act::MinimizeSettings);
     ui.text(if finding { tr("Find a setting") } else { page(p).1 }, head, 20.0, 600, c.text);
     a.cut_top(8.0);
     // Measure the page by laying it out without painting.
@@ -91,7 +93,7 @@ pub fn body(ui: &mut Ui, p: Page) {
 
 /// Whether something is looked for, instead of a page being shown.
 pub fn finding(st: &State) -> bool {
-    !st.draft(Field::Find).trim().is_empty()
+    !st.draft_shown(Field::Find).trim().is_empty()
 }
 /// The rows of a page, or those of all pages that have to do with what is looked for. Returns the height that is left.
 fn fill(ui: &mut Ui, a: Rect, dry: bool, p: Page) -> f32 {
@@ -135,7 +137,7 @@ impl List<'_, '_, '_> {
         self.a.cut_top(8.0);
         let r = self.a.cut_top(28.0);
         if !self.dry {
-            self.ui.text(s, r.inset(4.0, 0.0), 12.5, 600, self.ui.c.dim);
+            self.ui.text(s, r.inset(4.0, 0.0), 13.5, 600, self.ui.c.dim);
         }
     }
     /// Whether this row has to do with what is looked for. Above the first one of a page goes the name of the page.
@@ -143,7 +145,7 @@ impl List<'_, '_, '_> {
         let Some(f) = &mut self.find else { return true };
         // Those who read about a setting in English find it in every language.
         let texts = [title, sub, f.section].map(|t| [t, english(t).unwrap_or("")]).concat();
-        if !mentions(self.ui.st.draft(Field::Find), &texts) {
+        if !mentions(&self.ui.st.draft_shown(Field::Find), &texts) {
             return false;
         }
         if let Some(p) = f.page.take() {
@@ -171,7 +173,7 @@ impl List<'_, '_, '_> {
         }
         // Away from its page a row says where it belongs. There is a network island and a symbol for the network.
         let sub = self.find.as_ref().filter(|_| sub.is_empty()).map_or(sub, |f| f.section);
-        let r = self.a.cut_top(if sub.is_empty() { 50.0 } else { 62.0 }).inset(0.0, 3.0);
+        let r = self.a.cut_top(if sub.is_empty() { 54.0 } else { 68.0 }).inset(0.0, 3.0);
         if self.dry {
             return None;
         }
@@ -180,10 +182,10 @@ impl List<'_, '_, '_> {
         let q = r.inset(ROW_PAD, 0.0);
         let w = q.w - ctl - 14.0;
         if sub.is_empty() {
-            self.ui.text(title, rect(q.x, q.y, w, q.h), 13.5, 400, c.text);
+            self.ui.text(title, rect(q.x, q.y, w, q.h), 15.0, 400, c.text);
         } else {
-            self.ui.text(title, rect(q.x, q.y + 9.0, w, 20.0), 13.5, 400, c.text);
-            self.ui.text(sub, rect(q.x, q.y + 29.0, w, 18.0), 12.0, 400, if warn { c.warn } else { c.faint });
+            self.ui.text(title, rect(q.x, q.y + 9.0, w, 22.0), 15.0, 400, c.text);
+            self.ui.text(sub, rect(q.x, q.y + 32.0, w, 20.0), 13.5, 400, if warn { c.warn } else { c.faint });
         }
         Some(r)
     }
@@ -258,10 +260,10 @@ impl List<'_, '_, '_> {
             return;
         }
         let w = self.a.w - 8.0;
-        let h = self.ui.p.shared().measure(s, 12.5, 400, Some(w)).1;
+        let h = self.ui.p.shared().measure(s, 13.5, 400, Some(w)).1;
         let r = self.a.cut_top(h + 12.0);
         if !self.dry {
-            self.ui.para(s, rect(r.x + 4.0, r.y + 4.0, w, h), 12.5, self.ui.c.dim);
+            self.ui.para(s, rect(r.x + 4.0, r.y + 4.0, w, h), 13.5, self.ui.c.dim);
         }
     }
 }
@@ -356,12 +358,15 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "look.border",
             "look.accent",
             "look.font",
+            "look.font_size",
             "look.animations",
             "look.style",
             "look.speed",
             "look.marquee",
             "look.saving",
             "look.album_colour",
+            "look.live_wallpaper",
+            "look.live_wallpaper_muted",
         ],
         Page::Bar => &[
             "bar.edge",
@@ -376,6 +381,9 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "bar.reserve_space",
             "bar.distance",
             "bar.backing",
+            "bar.transparent_islands",
+            "bar.transparent_style",
+            "bar.transparent_tint",
             "bar.locked",
             "bar.scrolling",
         ],
@@ -399,6 +407,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "status.hidden",
             "status.battery_percent",
             "status.devices",
+            "status.batteryhub",
             "status.keyboard",
             "status.keyboard_pill",
             "pill.at_rest",
@@ -566,6 +575,18 @@ fn stand_ins(l: &mut List) {
 fn look(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
+    l.section("Hình nền & Nền động (MP4)");
+    let live_sub = if cfg.look.live_wallpaper_path.is_empty() {
+        "Phát video nền trong tiến trình riêng, tự dừng khi chơi game".to_string()
+    } else {
+        let name = std::path::Path::new(&cfg.look.live_wallpaper_path).file_name().and_then(|n| n.to_str()).unwrap_or(&cfg.look.live_wallpaper_path);
+        format!("{name} · Tự dừng khi chơi game")
+    };
+    l.switch("Bật nền động", &live_sub, cfg.look.live_wallpaper, Act::ToggleLiveWallpaper);
+    l.button("Chọn video nền động", if cfg.look.live_wallpaper_path.is_empty() { "Hỗ trợ MP4, MKV, MOV, WEBM" } else { &cfg.look.live_wallpaper_path }, "Chọn video", Act::ChooseLiveWallpaper);
+    l.button("Chọn ảnh nền tĩnh", "Chọn tệp ảnh từ thư mục (JPG, PNG, WEBP)", "Chọn ảnh", Act::ChooseStaticWallpaper);
+    l.toggle("Tắt tiếng video nền", "Khuyến nghị tắt để không ảnh hưởng âm thanh hệ thống", cfg.look.live_wallpaper_muted, |c| c.look.live_wallpaper_muted ^= true);
+    l.button("Bảng hình nền", "Mở nhanh bảng chọn hình nền tĩnh và nền động", "Mở", Act::Open(What::Widget(Island::Wallpaper)));
     l.section(tr("Glass"));
     // What would change nothing is not there, and the reason is.
     let own = st.contrast.is_none();
@@ -607,6 +628,8 @@ fn look(l: &mut List) {
     let font = Some(cfg.look.font.as_str()).filter(|f| !f.is_empty()).unwrap_or(tr("Like Windows"));
     let wide = l.ui.p.measure(font, 13.0, 600).max(100.0);
     l.select(tr("Typeface"), "", font, wide, Menu::Fonts);
+    let font_at = (cfg.look.font_size - smooth_core::config::Look::FONT_SIZE_MIN) / (smooth_core::config::Look::FONT_SIZE_MAX - smooth_core::config::Look::FONT_SIZE_MIN);
+    l.amount("Cỡ chữ", &percent(cfg.look.font_size), font_at, Slide::FontSize);
     l.section(tr("Motion"));
     l.pick(tr("Animations"), "", picks!(cfg.look.animations, look.animations; tr("Like Windows") => Animations::Windows, tr("On") => Animations::On, tr("Off") => Animations::Off));
     if !st.moves() {
@@ -700,6 +723,23 @@ fn bar(l: &mut List) {
         tr("One strip of glass from side to side"),
         picks!(cfg.bar.backing, bar.backing; tr("Off") => Backing::Off, tr("When maximised") => Backing::Filled, tr("Always") => Backing::Always),
     );
+    l.toggle("Nền thanh kiểu TranslucentTB", "Dải nền liền hòa vào hình nền; bảng mở rộng vẫn giữ nền riêng.", cfg.bar.transparent_islands, |c| {
+        c.bar.transparent_islands ^= true
+    });
+    if cfg.bar.transparent_islands {
+        l.pick(
+            "Kiểu nền trong suốt",
+            "Dải liền Clear không tốn blur; Blur dùng ảnh nền mờ tĩnh khi tắt Transparency Windows.",
+            picks!(
+                cfg.bar.transparent_style,
+                bar.transparent_style;
+                "Dải liền (Clear)" => smooth_core::config::TransparentStyle::Strip,
+                "Dải liền (Blur)" => smooth_core::config::TransparentStyle::BlurStrip,
+                "Từng cụm" => smooth_core::config::TransparentStyle::Islands
+            ),
+        );
+        l.pick("Độ đậm nền", "Tự tăng nhẹ khi có cửa sổ phóng to nếu chọn dưới 50%.", picks!(cfg.bar.transparent_tint, bar.transparent_tint; "0%" => 0.0, "25%" => 0.25, "45%" => 0.45, "65%" => 0.65));
+    }
     l.toggle(tr("Lock the layout"), tr("Islands and apps stay where they are"), cfg.bar.locked, |c| c.bar.locked ^= true);
     l.button(tr("Reset the layout"), tr("The islands you see at the start come back to their places"), tr("Reset"), Act::Set(Rc::new(|c| c.bar.reset_layout())));
     if !cfg.bar.edge.upright() {
@@ -855,6 +895,7 @@ fn islands(l: &mut List) {
             );
         }
     }
+    l.toggle("Pin thiết bị (BatteryHub)", "Theo dõi pin chuột 2,4 GHz, tai nghe & loa; tắt sẽ dừng hẳn nền", cfg.status.batteryhub, |c| c.status.batteryhub ^= true);
     if st.net.bluetooth.is_some() {
         l.toggle(tr("Batteries of devices"), tr("A small ring for each one that is connected over Bluetooth"), cfg.status.devices, |c| c.status.devices ^= true);
     }
@@ -918,8 +959,8 @@ fn apps(l: &mut List) {
     l.section(tr("On the bar"));
     l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
     l.pick(tr("Several windows of an app"), "", picks!(cfg.bar.several, bar.several; tr("Next one") => Several::Next, tr("Show all") => Several::Show, tr("An icon each") => Several::Apart));
-    if cfg.bar.several == Several::Apart && !cfg.bar.edge.upright() {
-        l.toggle(tr("Titles next to the icons"), tr("While there is room for them"), cfg.bar.titles, |c| c.bar.titles ^= true);
+    if !cfg.bar.edge.upright() {
+        l.toggle("Hiển thị tên ứng dụng trên thanh", "Mở rộng nút app đang chạy và tự thu gọn thành icon khi thanh đầy", cfg.bar.titles, |c| c.bar.titles ^= true);
     }
     l.pick(tr("Scrolling over an app"), "", picks!(cfg.bar.wheel, bar.wheel; tr("Off") => Wheel::Nothing, tr("Its windows") => Wheel::Windows, tr("Volume") => Wheel::Volume));
     let n = cfg.bar.recent;
@@ -1075,7 +1116,7 @@ fn search(l: &mut List) {
     if cfg.search.pinned {
         l.button(tr("Pins of the Windows menu"), tr("Adds them to those here, once. What is in a folder comes as single apps"), tr("Take over"), Act::TakePins);
     }
-    l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
+    l.toggle("Ứng dụng gần đây và mới thêm", "", cfg.search.recent, |c| c.search.recent ^= true);
     l.toggle(tr("Folders beside the power button"), tr("Documents, downloads and pictures"), cfg.search.places, |c| c.search.places ^= true);
     l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
     if cfg.search.all_apps {
@@ -1365,16 +1406,20 @@ fn about(l: &mut List) {
     l.section(smooth_core::APP);
     let u = &st.update;
     let title = format!("{} {} · SuperBar", tr("Version"), Version::own());
-    let last = || u.looked.map_or(String::new(), |t| tr("looked at {}").replace("{}", &st.clock(minutes(t))));
-    match (&u.stage, u.newer()) {
-        (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
-        (_, Some(r)) => l.button(&title, &tr("Smooth {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
-        (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
-        (Stage::Failed(e), _) => l.button(&title, e, tr("Look again"), Act::LookForUpdate),
-        (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),
-        (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
+    if crate::update::ENABLED {
+        let last = || u.looked.map_or(String::new(), |t| tr("looked at {}").replace("{}", &st.clock(minutes(t))));
+        match (&u.stage, u.newer()) {
+            (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
+            (_, Some(r)) => l.button(&title, &tr("Smooth {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
+            (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
+            (Stage::Failed(e), _) => l.button(&title, e, tr("Look again"), Act::LookForUpdate),
+            (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),
+            (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
+        }
+        l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
+    } else {
+        l.row(&title, "Cập nhật tự động đang tắt (không tải từ Smooth gốc)", 0.0);
     }
-    l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
     l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
     l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
 }
@@ -1437,6 +1482,7 @@ mod tests {
         let stays = [
             "general.name",
             "general.welcomed",
+            "look.live_wallpaper_path",
             "games.exes",
             "bar.pins",
             "bar.start_pins",

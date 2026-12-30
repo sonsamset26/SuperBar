@@ -865,7 +865,7 @@ pub fn start(post: Post<Event>) {
                     if m.message == SCAN && host.scan.start() {
                         return None;
                     }
-                    let changed = host.scan.finish(&mut host.icons);
+                    let changed = host.scan.finish(&mut host.icons, m.wParam.0);
                     ask = initial && (changed.is_none() || !host.icons.iter().any(Icon::available));
                     initial = false;
                     changed.unwrap_or(false).then(|| (host.post.clone(), host.icons.clone()))

@@ -56,6 +56,13 @@ choice!(
     Backing { Off, Filled, Always }
 );
 choice!(
+    /// TranslucentTB-style bar appearance when `transparent_islands` is enabled.
+    /// `Strip`: continuous edge-to-edge Clear+tint strip (zero live blur).
+    /// `BlurStrip`: continuous edge-to-edge blurred strip (static wallpaper blur or live blur).
+    /// `Islands`: translucent wash behind each resting island separately.
+    TransparentStyle { Strip, BlurStrip, Islands }
+);
+choice!(
     /// Where Alt+Tab opens.
     SwitcherAt { Middle, Bar }
 );
@@ -459,12 +466,18 @@ pub struct Look {
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
     pub font: String,
+    /// Text size across the interface, in per cent (`85` – `125`).
+    pub font_size: f32,
     pub animations: Animations,
     pub style: MotionStyle,
     pub speed: MotionSpeed,
     pub marquee: bool,
     pub saving: Saving,
     pub album_colour: bool,
+    /// Built-in isolated live video wallpaper (`superbar.exe --wallpaper`).
+    pub live_wallpaper: bool,
+    pub live_wallpaper_path: String,
+    pub live_wallpaper_muted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -496,6 +509,12 @@ pub struct Bar {
     /// How far the bar is from the edge of the screen, in units of the interface.
     pub distance: f32,
     pub backing: Backing,
+    /// TranslucentTB-style translucent resting bar; expanded panels stay legible with full glass.
+    pub transparent_islands: bool,
+    /// Continuous strip (Clear or Blur) vs separate translucent islands.
+    pub transparent_style: TransparentStyle,
+    /// Tint opacity for the translucent resting bar (0.0 = fully clear, up to 0.80).
+    pub transparent_tint: f32,
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
     pub magnify: bool,
@@ -764,6 +783,7 @@ impl Bar {
             *keys = keys.iter().map(|k| lasting(k)).filter(|k| seen.insert(k.clone())).collect();
         }
         self.tray_hidden.retain(|k| !self.tray_pins.contains(k));
+        self.transparent_tint = if self.transparent_tint.is_finite() { self.transparent_tint.clamp(0.0, 0.80) } else { 0.45 };
         self.distance = if self.distance.is_finite() { self.distance.clamp(0.0, Bar::DISTANCE_MAX).round() } else { 8.0 };
         self.growth = if self.growth.is_finite() { self.growth.clamp(Bar::GROWTH_MIN, Bar::GROWTH_MAX) } else { 1.4 };
         self.recent = self.recent.min(Bar::RECENT_MAX);
@@ -854,6 +874,8 @@ pub struct Status {
     pub battery_percent: Percentage,
     /// A ring for the battery of each Bluetooth device that is connected.
     pub devices: bool,
+    /// Built-in BatteryHub peripheral battery monitor (2.4 GHz HID + Bluetooth + Dashboard).
+    pub batteryhub: bool,
     pub keyboard: Shows,
     /// The pill names the new language when it changes.
     pub keyboard_pill: bool,
@@ -1077,6 +1099,25 @@ pub struct Ai {
     pub accounts: BTreeMap<String, Showing>,
 }
 
+impl Ai {
+    /// Whether any AI usage source is enabled.
+    pub fn any_enabled(&self) -> bool {
+        self.t3 || self.claude || self.codex || self.orca || !self.sources.is_empty()
+    }
+}
+
+impl Config {
+    /// Whether any enabled feature reads Windows SMTC media sessions.
+    pub fn wants_media(&self) -> bool {
+        self.pill.music || self.home.media || self.bar.previews != Previews::Never
+    }
+
+    /// Whether AI usage limits need periodic background polling (outside open AI panels).
+    pub fn wants_ai_background(&self) -> bool {
+        self.ai.any_enabled() && (self.bar.zone(Island::Ai).is_some() || (self.ai.warn && !self.ai.accounts.is_empty()))
+    }
+}
+
 impl General {
     pub const SIZE_MIN: f32 = 70.0;
     pub const SIZE_MAX: f32 = 150.0;
@@ -1108,6 +1149,11 @@ impl Default for General {
         }
     }
 }
+impl Look {
+    pub const FONT_SIZE_MIN: f32 = 85.0;
+    pub const FONT_SIZE_MAX: f32 = 125.0;
+}
+
 impl Default for Look {
     fn default() -> Self {
         Self {
@@ -1119,12 +1165,16 @@ impl Default for Look {
             border: Border::Normal,
             accent: String::new(),
             font: String::new(),
+            font_size: 100.0,
             animations: Animations::Windows,
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
             saving: Saving::Windows,
             marquee: true,
             album_colour: true,
+            live_wallpaper: false,
+            live_wallpaper_path: String::new(),
+            live_wallpaper_muted: true,
         }
     }
 }
@@ -1148,6 +1198,9 @@ impl Default for Bar {
             reserve_space: true,
             distance: 8.0,
             backing: Backing::Off,
+            transparent_islands: false,
+            transparent_style: TransparentStyle::Strip,
+            transparent_tint: 0.45,
             icon_size: 26.0,
             magnify: true,
             growth: 1.4,
@@ -1211,6 +1264,7 @@ impl Default for Status {
             hidden: vec![],
             battery_percent: Percentage::Always,
             devices: false,
+            batteryhub: true,
             keyboard: Shows::Auto,
             keyboard_pill: true,
         }
@@ -1399,11 +1453,11 @@ impl Config {
     }
     /// Without ours, those of Windows are all there is.
     pub fn hides_banners(&self) -> bool {
-        self.alerts.in_pill && self.alerts.only_ours
+        (self.alerts.in_pill || self.alerts.card != Corner::Off) && self.alerts.only_ours
     }
     /// Does anything need the notifications of other programs? If not, nobody reads them.
     pub fn reads_notifications(&self) -> bool {
-        self.home.notifications || self.alerts.in_pill || self.alerts.codes
+        self.home.notifications || self.alerts.in_pill || self.alerts.card != Corner::Off || self.alerts.codes
     }
     pub fn repair(&mut self) {
         // A language this version does not have, from a newer one or a typo, follows the system.
@@ -1425,6 +1479,7 @@ impl Config {
         for part in [&mut self.look.shadows, &mut self.look.corners] {
             *part = if part.is_finite() { part.clamp(0.0, 100.0).round() } else { 100.0 };
         }
+        self.look.font_size = if self.look.font_size.is_finite() { self.look.font_size.clamp(Look::FONT_SIZE_MIN, Look::FONT_SIZE_MAX).round() } else { 100.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
@@ -1852,6 +1907,23 @@ mod tests {
             assert_eq!(c.bar.order.iter().filter(|i| **i == must).count(), 1);
         }
         assert_eq!(Config::parse("not toml ["), Config::default());
+        assert!(Config::parse("not toml [").status.batteryhub);
+        assert!(Config::default().wants_media());
+        let mut quiet = Config::default();
+        quiet.pill.music = false;
+        quiet.home.media = false;
+        quiet.bar.previews = Previews::Never;
+        assert!(!quiet.wants_media());
+        let mut no_ai = Config::default();
+        no_ai.bar.put(Island::Ai, None);
+        assert!(!no_ai.wants_ai_background());
+        no_ai.bar.put(Island::Ai, Some(Zone::Left));
+        assert!(no_ai.wants_ai_background());
+        no_ai.ai.t3 = false;
+        no_ai.ai.claude = false;
+        no_ai.ai.codex = false;
+        no_ai.ai.orca = false;
+        assert!(!no_ai.wants_ai_background());
     }
     #[test]
     fn one_unknown_entry_does_not_cost_the_list() {
@@ -1903,6 +1975,35 @@ mod tests {
             let of = |v: &str| part(&Config::parse(&format!("[look]\n{key} = {v}")).look);
             assert_eq!(["0", "35.4", "-3", "1000.0", "nan", "\"dark\""].map(of), [0.0, 35.0, 0.0, 100.0, 100.0, 100.0]);
         }
+        assert_eq!(
+            ["70", "110.4", "150", "nan", "\"big\""].map(|v| Config::parse(&format!("[look]\nfont_size = {v}")).look.font_size),
+            [Look::FONT_SIZE_MIN, 110.0, Look::FONT_SIZE_MAX, 100.0, 100.0]
+        );
         assert_eq!(Config::parse("[look]\naccent = \"windows\"\n").look.accent, "windows");
+    }
+}
+
+#[cfg(test)]
+mod transparent_bar_tests {
+    use super::*;
+    #[test]
+    fn transparent_islands_are_opt_in_and_roundtrip() {
+        assert!(!Config::default().bar.transparent_islands);
+        assert_eq!(Config::default().bar.transparent_style, TransparentStyle::Strip);
+        let cfg = Config::parse("[bar]\ntransparent_islands = true\n");
+        assert!(cfg.bar.transparent_islands);
+        assert!(Config::parse(&cfg.text().unwrap()).bar.transparent_islands);
+        assert_eq!(cfg.bar.transparent_style, TransparentStyle::Strip);
+        assert_eq!(cfg.bar.transparent_tint, 0.45);
+        for (raw, expected) in [("0.0", 0.0), ("0.25", 0.25), ("0.65", 0.65), ("2.0", 0.80), ("-2.0", 0.0), ("nan", 0.45)] {
+            let cfg = Config::parse(&format!("[bar]\ntransparent_tint = {raw}"));
+            assert_eq!(cfg.bar.transparent_tint, expected);
+            assert_eq!(Config::parse(&cfg.text().unwrap()).bar.transparent_tint, expected);
+        }
+        for (raw, expected) in [("strip", TransparentStyle::Strip), ("blur-strip", TransparentStyle::BlurStrip), ("islands", TransparentStyle::Islands)] {
+            let cfg = Config::parse(&format!("[bar]\ntransparent_style = \"{raw}\""));
+            assert_eq!(cfg.bar.transparent_style, expected);
+            assert_eq!(Config::parse(&cfg.text().unwrap()).bar.transparent_style, expected);
+        }
     }
 }

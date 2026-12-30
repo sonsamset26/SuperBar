@@ -3,9 +3,12 @@
 //! separate toolbars, even when the overflow is closed.
 use super::{image, pin_key, text, Icon, Request, DELETE, SCANNED};
 use crate::{util, wins};
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::ffi::c_void;
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Diagnostics::Debug::ReadProcessMemory;
@@ -15,15 +18,29 @@ use windows::Win32::UI::Controls::{TBBUTTON, TBSTATE_HIDDEN, TB_BUTTONCOUNT, TB_
 use windows::Win32::UI::Shell::NIS_HIDDEN;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+const SCAN_STALL_LIMIT: Duration = Duration::from_secs(15);
+const TB_TIMEOUT_MS: u32 = 500;
+const BUFFER_LIMIT: usize = 4;
+// Reserve before allocating; a timed-out slot stays quarantined until the Explorer PID changes.
+static SLOTS: Mutex<(u32, usize)> = Mutex::new((0, 0));
+
+struct Snapshot {
+    icons: Vec<Icon>,
+    complete: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Scan {
-    pending: Option<Receiver<Option<Vec<Icon>>>>,
+    pending: Option<Receiver<Option<Snapshot>>>,
+    generation: usize,
+    started: Option<Instant>,
     // A delayed snapshot must not undo a change, especially a delete.
     touched: HashSet<(u128, isize, u32)>,
 }
 
 impl Scan {
     pub(super) fn start(&mut self) -> bool {
+        self.reset_stalled();
         if self.pending.is_some() {
             return true;
         }
@@ -32,13 +49,24 @@ impl Scan {
         }
         let (tx, rx) = channel();
         self.pending = Some(rx);
+        self.started = Some(Instant::now());
+        self.generation = self.generation.wrapping_add(1);
+        let generation = self.generation;
         let thread = unsafe { GetCurrentThreadId() };
         util::thread("tray-snapshot", move || {
             if tx.send(read()).is_ok() {
-                let _ = unsafe { PostThreadMessageW(thread, SCANNED, WPARAM(0), LPARAM(0)) };
+                let _ = unsafe { PostThreadMessageW(thread, SCANNED, WPARAM(generation), LPARAM(0)) };
             }
         });
         true
+    }
+
+    fn reset_stalled(&mut self) {
+        if self.pending.is_some() && self.started.is_some_and(|t| t.elapsed() >= SCAN_STALL_LIMIT) {
+            self.pending = None;
+            self.started = None;
+            self.touched.clear();
+        }
     }
 
     pub(super) fn note(&mut self, r: &Request, known: bool) {
@@ -48,17 +76,28 @@ impl Scan {
         }
     }
 
-    pub(super) fn finish(&mut self, icons: &mut Vec<Icon>) -> Option<bool> {
-        let result = self.pending.take()?.try_recv().ok().flatten();
-        let changed = result.map(|items| self.merge(icons, items));
+    pub(super) fn finish(&mut self, icons: &mut Vec<Icon>, generation: usize) -> Option<bool> {
+        if generation != self.generation {
+            return None;
+        }
+        let result = match self.pending.as_ref()?.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => None,
+        };
+        self.pending = None;
+        self.started = None;
+        let changed = result.map(|s| self.merge(icons, s.icons, s.complete));
         self.touched.clear();
         changed
     }
 
-    fn merge(&self, icons: &mut Vec<Icon>, items: Vec<Icon>) -> bool {
+    fn merge(&self, icons: &mut Vec<Icon>, items: Vec<Icon>, complete: bool) -> bool {
         let touched = |icon: &Icon| self.touched.iter().any(|&(g, h, u)| icon.matches(g, h, u));
         let len = icons.len();
-        icons.retain(|i| !i.imported || touched(i) || items.iter().any(|new| i.matches(new.guid, new.hwnd, new.uid)));
+        if complete {
+            icons.retain(|i| !i.imported || touched(i) || items.iter().any(|new| i.matches(new.guid, new.hwnd, new.uid)));
+        }
         let mut changed = len != icons.len();
         for new in items {
             // Keep hidden registrations so a later NIM_MODIFY can reveal them.
@@ -124,29 +163,60 @@ impl Item {
 // TB_GETBUTTON is above WM_USER. The toolbar needs its output buffer in
 // Explorer's address space. No code runs there on our behalf.
 struct Buttons {
+    pid: u32,
     process: HANDLE,
     buffer: *mut c_void,
+    // Set if TB_GETBUTTON timed out while still queued in Explorer: freeing the
+    // remote buffer immediately could cause Explorer to write to unmapped memory.
+    buffer_in_flight: Cell<bool>,
 }
 
 impl Drop for Buttons {
     fn drop(&mut self) {
         unsafe {
-            let _ = VirtualFreeEx(self.process, self.buffer, 0, MEM_RELEASE);
+            if !self.buffer_in_flight.get() && VirtualFreeEx(self.process, self.buffer, 0, MEM_RELEASE).is_ok() {
+                release_slot(self.pid);
+            }
             let _ = CloseHandle(self.process);
         }
     }
 }
 
+fn reserve_slot(pid: u32) -> bool {
+    let mut slots = SLOTS.lock().unwrap_or_else(|e| e.into_inner());
+    if slots.0 != pid {
+        *slots = (pid, 0);
+    }
+    if slots.1 >= BUFFER_LIMIT {
+        return false;
+    }
+    slots.1 += 1;
+    true
+}
+fn release_slot(pid: u32) {
+    let mut slots = SLOTS.lock().unwrap_or_else(|e| e.into_inner());
+    if slots.0 == pid {
+        slots.1 = slots.1.saturating_sub(1);
+    }
+}
+
 impl Buttons {
     fn new(pid: u32) -> Option<Self> {
+        if !reserve_slot(pid) {
+            return None;
+        }
         unsafe {
-            let process = OpenProcess(PROCESS_VM_READ | PROCESS_VM_OPERATION, false, pid).ok()?;
+            let Ok(process) = OpenProcess(PROCESS_VM_READ | PROCESS_VM_OPERATION, false, pid) else {
+                release_slot(pid);
+                return None;
+            };
             let buffer = VirtualAllocEx(process, None, size_of::<TBBUTTON>(), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
             if buffer.is_null() {
                 let _ = CloseHandle(process);
+                release_slot(pid);
                 return None;
             }
-            Some(Self { process, buffer })
+            Some(Self { pid, process, buffer, buffer_in_flight: Cell::new(false) })
         }
     }
 
@@ -160,19 +230,24 @@ impl Buttons {
     }
 
     fn collect(&self, toolbar: HWND, pid: u32, icons: &mut Vec<Icon>) -> Option<()> {
-        if wins::pid(toolbar) != pid {
+        if self.buffer_in_flight.get() || wins::pid(toolbar) != pid {
             return None;
         }
         unsafe {
             let mut count = 0;
-            if SendMessageTimeoutW(toolbar, TB_BUTTONCOUNT, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 500, Some(&mut count)).0 == 0 || count > 1024 {
+            if SendMessageTimeoutW(toolbar, TB_BUTTONCOUNT, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, TB_TIMEOUT_MS, Some(&mut count)).0 == 0 || count > 1024 {
                 return None;
             }
             for n in 0..count {
-                // Keep the output buffer alive until the toolbar finishes writing it.
-                // This runs on a worker, never on the tray host or the interface thread.
-                if SendMessageW(toolbar, TB_GETBUTTON, Some(WPARAM(n)), Some(LPARAM(self.buffer as isize))).0 == 0 {
+                let mut ok = 0;
+                if SendMessageTimeoutW(toolbar, TB_GETBUTTON, WPARAM(n), LPARAM(self.buffer as isize), SMTO_ABORTIFHUNG | SMTO_BLOCK, TB_TIMEOUT_MS, Some(&mut ok)).0 == 0 {
+                    // Failure does not guarantee that the receiver stopped referencing the remote buffer.
+                    // Quarantine on every ambiguous failure; never reuse this buffer.
+                    self.buffer_in_flight.set(true);
                     return None;
+                }
+                if ok == 0 {
+                    continue;
                 }
                 let button: TBBUTTON = self.read(self.buffer)?;
                 if button.dwData == 0 {
@@ -188,7 +263,7 @@ impl Buttons {
     }
 }
 
-fn read() -> Option<Vec<Icon>> {
+fn read() -> Option<Snapshot> {
     let bar = super::explorer()?;
     let pid = wins::pid(bar);
     if pid == 0 || !wins::is_shell(pid) {
@@ -201,15 +276,29 @@ fn read() -> Option<Vec<Icon>> {
     let buttons = Buttons::new(pid)?;
     let mut icons = Vec::new();
     buttons.collect(main, pid, &mut icons)?;
+    // An incomplete toolbar never authorizes removal of previously imported icons.
+    let mut complete = true;
     if let Some(promoted) = child(tray, w!("ToolbarWindow32")) {
-        buttons.collect(promoted, pid, &mut icons)?;
+        let mut part = Vec::new();
+        if buttons.collect(promoted, pid, &mut part).is_some() {
+            icons.extend(part);
+        } else {
+            complete = false;
+        }
     }
     if let Ok(overflow) = unsafe { FindWindowW(w!("NotifyIconOverflowWindow"), None) } {
         if let Some(extra) = child(overflow, w!("ToolbarWindow32")) {
-            buttons.collect(extra, pid, &mut icons)?;
+            let mut part = Vec::new();
+            if buttons.collect(extra, pid, &mut part).is_some() {
+                icons.extend(part);
+            } else {
+                complete = false;
+            }
+        } else {
+            complete = false;
         }
     }
-    Some(icons)
+    Some(Snapshot { icons, complete })
 }
 
 #[cfg(test)]
@@ -241,10 +330,10 @@ mod tests {
         let hidden = Icon { hidden: true, ..item(12, 1, 0) };
         let network = item(13, 0, 0x7820_AE74);
         let items = vec![named.clone(), numbered.clone(), named.clone(), hidden, network];
-        assert!(scan.merge(&mut icons, items.clone()));
+        assert!(scan.merge(&mut icons, items.clone(), true));
         assert_eq!(icons.iter().filter(|i| i.available()).collect::<Vec<_>>(), [&named, &numbered]);
-        assert!(!scan.merge(&mut icons, items));
-        assert!(scan.merge(&mut icons, vec![item(20, 0, 123)]));
+        assert!(!scan.merge(&mut icons, items, true));
+        assert!(scan.merge(&mut icons, vec![item(20, 0, 123)], true));
         assert_eq!(icons, [item(20, 0, 123)], "an owner changed its window and the other icon went away");
     }
 
@@ -257,8 +346,8 @@ mod tests {
         req.what = SETVERSION;
         req.version = 3;
         assert_eq!(apply(&mut icons, &req, |_| None, drop), Some(true));
-        assert!(!Scan::default().merge(&mut icons, vec![item(10, 0, 123)]));
-        assert!(!Scan::default().merge(&mut icons, vec![]));
+        assert!(!Scan::default().merge(&mut icons, vec![item(10, 0, 123)], true));
+        assert!(!Scan::default().merge(&mut icons, vec![], true));
         assert_eq!(icons.len(), 1);
         let i = &icons[0];
         assert_eq!((i.tip.as_str(), i.pin_key.as_str(), i.callback, i.version), ("New", "guid:keep", 1234, 3));
@@ -268,7 +357,7 @@ mod tests {
     fn an_imported_icon_can_come_out_of_hiding_without_another_add() {
         let mut icons = vec![];
         let hidden = Icon { hidden: true, ..item(10, 0, 123) };
-        Scan::default().merge(&mut icons, vec![hidden]);
+        Scan::default().merge(&mut icons, vec![hidden], true);
         assert!(!icons[0].available());
         let mut modify = parse(&wire(MODIFY, 0, NIF_GUID.0 | NIF_STATE.0, "")).unwrap();
         modify.guid = 123;
@@ -290,13 +379,39 @@ mod tests {
         delete.hwnd = 0;
         scan.note(&delete, true);
         apply(&mut icons, &delete, |_| None, drop);
-        tx.send(Some(vec![item(10, 0, 123), item(11, 1, 0)])).unwrap();
-        assert_eq!(scan.finish(&mut icons), Some(true));
+        tx.send(Some(Snapshot { icons: vec![item(10, 0, 123), item(11, 1, 0)], complete: true })).unwrap();
+        assert_eq!(scan.finish(&mut icons, 0), Some(true));
         assert_eq!(icons, [item(11, 1, 0)]);
         let (tx, rx) = channel();
         scan.pending = Some(rx);
         tx.send(None).unwrap();
-        assert_eq!(scan.finish(&mut icons), None);
+        assert_eq!(scan.finish(&mut icons, 0), None);
         assert_eq!(icons, [item(11, 1, 0)]);
+    }
+
+    #[test]
+    fn incomplete_snapshot_and_stale_notification_preserve_state() {
+        let mut scan = Scan { generation: 2, ..Default::default() };
+        let mut icons = vec![item(10, 1, 0)];
+        let (tx, rx) = channel();
+        scan.pending = Some(rx);
+        assert_eq!(scan.finish(&mut icons, 1), None);
+        assert_eq!(scan.finish(&mut icons, 2), None);
+        assert!(scan.pending.is_some());
+        tx.send(Some(Snapshot { icons: vec![item(11, 2, 0)], complete: false })).unwrap();
+        assert_eq!(scan.finish(&mut icons, 2), Some(true));
+        assert_eq!(icons.len(), 2);
+    }
+
+    #[test]
+    fn stalled_scan_resets_after_limit() {
+        let mut scan = Scan::default();
+        let (_tx, rx) = channel::<Option<Snapshot>>();
+        scan.pending = Some(rx);
+        scan.started = Some(Instant::now() - SCAN_STALL_LIMIT - Duration::from_secs(1));
+        scan.touched.insert((123, 10, 0));
+        // Pure state test; never query the real Explorer process.
+        scan.reset_stalled();
+        assert!(scan.touched.is_empty());
     }
 }

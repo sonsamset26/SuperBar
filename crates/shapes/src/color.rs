@@ -175,28 +175,29 @@ impl Palette {
         let strength = strength.clamp(0.3, 0.95);
         let on_accent = if accent.contrast(rgb(0x101014)) >= accent.contrast(Color::WHITE) { rgb(0x101014) } else { Color::WHITE };
         if dark {
-            let base = Color::from_hsl(h, 0.16, 0.075);
-            let deep = Color::from_hsl(h, 0.20, 0.055);
+            // Soft low-glare graphite dark palette (still passes WCAG AA/AAA text contrast tests).
+            let base = Color::from_hsl(h, 0.10, 0.135);
+            let deep = Color::from_hsl(h, 0.12, 0.115);
             Self {
                 dark,
-                text: rgb(0xf6f6f8),
-                dim: Color::WHITE.alpha(0.66),
-                faint: Color::WHITE.alpha(0.48),
-                card: Color::WHITE.alpha(0.065),
-                track: Color::WHITE.alpha(0.12),
-                well: Color::WHITE.alpha(0.065),
-                raised: Color::WHITE.alpha(0.17),
-                glow: Color::WHITE.alpha(0.065),
-                line: Color::WHITE.alpha(0.09),
+                text: rgb(0xe6e7ec),
+                dim: Color::WHITE.alpha(0.74),
+                faint: Color::WHITE.alpha(0.55),
+                card: Color::WHITE.alpha(0.055),
+                track: Color::WHITE.alpha(0.11),
+                well: Color::WHITE.alpha(0.055),
+                raised: Color::WHITE.alpha(0.14),
+                glow: Color::WHITE.alpha(0.06),
+                line: Color::WHITE.alpha(0.075),
                 accent,
                 on_accent,
                 tint: (base.alpha(strength), deep.alpha((strength + 0.08).min(0.97))),
-                solid: Color::from_hsl(h, 0.10, 0.09),
-                rim: (Color::WHITE.alpha(0.16), Color::WHITE.alpha(0.048)),
+                solid: Color::from_hsl(h, 0.08, 0.155),
+                rim: (Color::WHITE.alpha(0.11), Color::WHITE.alpha(0.035)),
                 edge: None,
-                good: rgb(0x4ade80),
-                warn: rgb(0xfbbf24),
-                bad: rgb(0xf87171),
+                good: rgb(0x5ad88c),
+                warn: rgb(0xf5c249),
+                bad: rgb(0xf07a7a),
             }
         } else {
             // White glass needs more body than black, or a dark wallpaper makes it look dirty.

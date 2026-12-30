@@ -39,14 +39,15 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             (n.min(most) as f32 * 236.0 + 20.0, (n.div_ceil(most) as f32 * 176.0 + 20.0 + keys).min(max))
         }
         What::Widget(i) => match i {
-            Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Memory => (340.0, (PAD * 2.0 + 30.0 + 92.0 + boost_height(&st.boost) + 34.0 + TOP as f32 * 38.0).min(max)),
+            Island::Cpu => (340.0, (PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0).min(max)),
             Island::Gpu => (340.0, (PAD * 2.0 + 30.0 + 92.0 + CARD + st.stats.gpus.len().saturating_sub(1) as f32 * LINE + 34.0 + TOP as f32 * 38.0).min(max)),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) }).min(max)),
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
-            Island::Wallpaper => (440.0, 460.0f32.min(max)),
+            Island::Wallpaper => (400.0, 310.0f32.min(max)),
             Island::Tray => super::quick::tray_size(st, ctx),
             Island::Apps => {
                 let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
@@ -96,6 +97,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let s = &st.stats;
             meter_title(ui, &mut a, tr("Memory"), &format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)));
             big(ui, &mut a, part(s.mem_used, s.mem_total), tr("in use"));
+            boost(ui, &mut a);
             top(ui, a, By::Memory);
         }
         Island::Cpu => {
@@ -166,10 +168,61 @@ pub fn draw(ui: &mut Ui, w: &What) {
         Island::Wallpaper => {
             title(ui, &mut a, tr("Wallpaper"), "");
             a.cut_top(4.0);
+            let card = a.cut_top(112.0);
+            a.cut_top(10.0);
+            ui.card(card);
+            let mut q = card.inset(14.0, 11.0);
+            let mut head = q.cut_top(20.0);
+            let active = st.cfg.look.live_wallpaper && !st.cfg.look.live_wallpaper_path.is_empty();
+            let (status, status_col) = if !active {
+                ("Đang tắt", c.faint)
+            } else if st.live_wallpaper_game_paused {
+                ("Tạm dừng (Game)", c.warn)
+            } else if st.live_wallpaper_paused {
+                ("Đã tạm dừng", c.dim)
+            } else {
+                ("Đang phát", c.good)
+            };
+            let sw = ui.p.measure(status, 12.0, 600) + 4.0;
+            ui.right(status, head.cut_right(sw), 12.0, 600, status_col);
+            ui.text("Nền động (MP4)", head, 13.5, 600, c.text);
+            q.cut_top(4.0);
+            let video_name = if st.cfg.look.live_wallpaper_path.is_empty() {
+                "Chưa chọn video — chọn MP4 từ thư mục".to_string()
+            } else {
+                std::path::Path::new(&st.cfg.look.live_wallpaper_path).file_name().and_then(|n| n.to_str()).unwrap_or(&st.cfg.look.live_wallpaper_path).to_string()
+            };
+            ui.text(&video_name, q.cut_top(20.0), 12.0, 400, c.dim);
+            q.cut_top(12.0);
+            let row = q.cut_top(30.0);
+            if active {
+                let cols = row.columns(4, 6.0);
+                ui.button(cols[0], None, "Chọn video", Kind::Normal, Act::ChooseLiveWallpaper);
+                ui.button(cols[1], None, "Tắt", Kind::Normal, Act::ToggleLiveWallpaper);
+                ui.button(cols[2], None, if st.live_wallpaper_paused { "Phát" } else { "Tạm dừng" }, Kind::Normal, Act::PauseLiveWallpaper);
+                ui.button(cols[3], None, "Tải lại", Kind::Normal, Act::RestartLiveWallpaper);
+            } else if !st.cfg.look.live_wallpaper_path.is_empty() {
+                let cols = row.columns(2, 8.0);
+                ui.button(cols[0], None, "Chọn video…", Kind::Normal, Act::ChooseLiveWallpaper);
+                ui.button(cols[1], None, "Bật nền động", Kind::Primary, Act::ToggleLiveWallpaper);
+            } else {
+                ui.button(row, None, "Chọn video MP4…", Kind::Primary, Act::ChooseLiveWallpaper);
+            }
+
+            let static_card = a.cut_top(74.0);
+            a.cut_top(10.0);
+            ui.card(static_card);
+            let mut sq = static_card.inset(14.0, 11.0);
+            let btn_w = 96.0;
+            let btn = rect(sq.right() - btn_w, static_card.cy() - 15.0, btn_w, 30.0);
+            ui.button(btn, None, "Chọn ảnh…", Kind::Normal, Act::ChooseStaticWallpaper);
+            sq.cut_right(btn_w + 10.0);
+            ui.text("Hình nền tĩnh (Ảnh)", sq.cut_top(22.0), 13.5, 600, c.text);
+            sq.cut_top(2.0);
+            ui.text("JPG, PNG, WEBP, BMP", sq.cut_top(18.0), 12.0, 400, c.dim);
+
             let foot = a.cut_bottom(34.0);
-            a.cut_bottom(10.0);
             ui.button(foot, None, tr("Personalisation"), Kind::Normal, Act::Url("ms-settings:personalization-background".into()));
-            ui.out.body = Some((a, st.wallpapers.len().div_ceil(3) as f32 * 88.0));
         }
         Island::Apps => {
             let n = st.tasks_on(ui.ctx.monitor).len().saturating_sub(ui.ctx.apps);
@@ -244,6 +297,113 @@ fn big(ui: &mut Ui, a: &mut Rect, v: f32, what: &str) {
     q.cut_left(16.0);
     ui.text(&percent(v), rect(q.x, q.cy() - 25.0, q.w, 32.0), 26.0, 600, c.text);
     ui.text(what, rect(q.x, q.cy() + 7.0, q.w, 18.0), 12.5, 400, c.dim);
+}
+
+fn boost_height(state: &crate::boost::BoostState) -> f32 {
+    use crate::boost::BoostState;
+    match state {
+        BoostState::Idle | BoostState::Scanning(_) | BoostState::Cleaning(..) => 82.0,
+        BoostState::Ready(_, r) => {
+            if r.total_files() == 0 {
+                92.0
+            } else {
+                168.0
+            }
+        }
+        BoostState::Done(_) => 104.0,
+    }
+}
+
+/// On-demand safe disk temp/cache cleaner (Scan -> Review -> Confirm -> Clean) plus Windows Disk Cleanup.
+/// Never kills apps, never trims other processes' RAM, never reports fake RAM savings.
+fn boost(ui: &mut Ui, a: &mut Rect) {
+    use crate::boost::{BoostState, Category};
+    let c = ui.c;
+    let state = ui.st.boost.clone();
+    let card_h = boost_height(&state) - 10.0;
+    let r = a.cut_top(card_h);
+    a.cut_top(10.0);
+    ui.card(r);
+    let mut q = r.inset(12.0, 10.0);
+
+    match state {
+        BoostState::Idle => {
+            let mut row = q.cut_top(30.0);
+            let right = row.cut_right(104.0);
+            row.cut_right(6.0);
+            ui.button(row, Some(g::SPEED), "Boost · Quét tệp tạm", Kind::Primary, Act::BoostScan);
+            ui.button(right, None, "Disk Cleanup", Kind::Normal, Act::CleanTemps);
+            q.cut_top(4.0);
+            ui.text("Dọn dung lượng ổ đĩa an toàn · không tắt ứng dụng.", q.cut_top(14.0), 11.0, 400, c.dim);
+        }
+        BoostState::Scanning(_) => {
+            ui.text("Đang quét tệp tạm & cache cũ (>24h)…", q.cut_top(20.0), 12.5, 600, c.text);
+            q.cut_top(4.0);
+            ui.text("Chỉ quét thư mục an toàn, bỏ qua symlink và tệp mới.", q.cut_top(16.0), 11.0, 400, c.dim);
+        }
+        BoostState::Ready(_, report) => {
+            let total_files = report.total_files();
+            let total_bytes = report.total_bytes();
+            if total_files == 0 {
+                ui.text("Ổ đĩa đã sạch (0 tệp tạm cũ >24h)", q.cut_top(20.0), 12.5, 600, c.good);
+                q.cut_top(8.0);
+                let mut row = q.cut_top(28.0);
+                let right = row.cut_right(104.0);
+                row.cut_right(6.0);
+                ui.button(row, Some(g::REFRESH), "Quét lại", Kind::Normal, Act::BoostScan);
+                ui.button(right, None, "Disk Cleanup", Kind::Normal, Act::CleanTemps);
+            } else {
+                let mut head = q.cut_top(18.0);
+                ui.right(&format!("{} ({total_files} tệp)", bytes(total_bytes)), head.cut_right(150.0), 12.0, 600, c.accent);
+                ui.text("Có thể dọn (ổ đĩa)", head, 12.5, 600, c.text);
+                q.cut_top(4.0);
+                for cat in Category::ALL {
+                    let s = report.stats(cat);
+                    let mut line = q.cut_top(17.0);
+                    let val = if s.files == 0 { "0 B".into() } else { format!("{} ({})", bytes(s.bytes), s.files) };
+                    ui.right(&val, line.cut_right(112.0), 11.5, 400, if s.files > 0 { c.text } else { c.faint });
+                    ui.text(cat.label(), line, 11.5, 400, c.dim);
+                }
+                q.cut_top(6.0);
+                let mut row = q.cut_top(30.0);
+                let cancel = row.cut_right(54.0);
+                row.cut_right(6.0);
+                let rescan = row.cut_right(68.0);
+                row.cut_right(6.0);
+                ui.button(row, Some(g::SPEED), &format!("Xác nhận xóa {}", bytes(total_bytes)), Kind::Primary, Act::BoostClean);
+                ui.button(rescan, None, "Quét lại", Kind::Normal, Act::BoostScan);
+                ui.button(cancel, None, "Hủy", Kind::Normal, Act::BoostReset);
+                q.cut_top(3.0);
+                let mut note = String::from("Không xóa tệp <24h, Downloads hay shader game.");
+                if report.skipped_reparse > 0 {
+                    note = format!("Đã chặn {} liên kết (symlink/junction).", report.skipped_reparse);
+                }
+                ui.text(&note, q.cut_top(14.0), 10.5, 400, c.faint);
+            }
+        }
+        BoostState::Cleaning(_, _) => {
+            ui.text("Đang dọn tệp tạm an toàn…", q.cut_top(20.0), 12.5, 600, c.text);
+            q.cut_top(4.0);
+            ui.text("Kiểm tra lại từng tệp trước khi xóa; bỏ qua tệp đang dùng.", q.cut_top(16.0), 11.0, 400, c.dim);
+        }
+        BoostState::Done(res) => {
+            let headline = format!("Đã giải phóng {} ổ đĩa ({} tệp)", bytes(res.freed_bytes), res.removed_files);
+            ui.text(&headline, q.cut_top(18.0), 12.5, 600, c.good);
+            q.cut_top(2.0);
+            let sub = if res.skipped_locked > 0 || res.skipped_unsafe > 0 {
+                format!("Bỏ qua {} tệp đang dùng / không an toàn · không cắt RAM.", res.skipped_locked + res.skipped_unsafe)
+            } else {
+                "Hoàn tất dọn ổ đĩa · không tắt ứng dụng hay cắt RAM.".into()
+            };
+            ui.text(&sub, q.cut_top(15.0), 11.0, 400, c.dim);
+            q.cut_top(6.0);
+            let mut row = q.cut_top(28.0);
+            let right = row.cut_right(104.0);
+            row.cut_right(6.0);
+            ui.button(row, Some(g::REFRESH), "Quét lại", Kind::Normal, Act::BoostScan);
+            ui.button(right, None, "Disk Cleanup", Kind::Normal, Act::CleanTemps);
+        }
+    }
 }
 
 /// Small loads with a digit after the point, or everything would be 0%.
@@ -322,7 +482,7 @@ fn batteryhub_panel(ui: &mut Ui, mut a: Rect) {
         return;
     }
 
-    for (idx, d) in bh.devices.iter().enumerate() {
+    for d in &bh.devices {
         let h = bh_card_height(d);
         if a.h < 40.0 {
             break;
@@ -330,7 +490,7 @@ fn batteryhub_panel(ui: &mut Ui, mut a: Rect) {
         let r = a.cut_top(h);
         a.cut_top(10.0);
         ui.card(r);
-        ui.spot(r, &format!("{} — Mở BatteryHub Dashboard", d.name), 16.0, Act::BatteryHubOpen(idx));
+        ui.spot(r, &format!("{} — Mở BatteryHub Dashboard", d.name), 16.0, Act::BatteryHubOpen(d.key.clone()));
         let mut q = r.inset(14.0, 12.0);
         let col = bh_color(d, &c);
         let frac = if d.percent >= 0 { (d.percent as f32 / 100.0).clamp(0.0, 1.0) } else { 0.0 };
@@ -899,21 +1059,7 @@ pub fn body(ui: &mut Ui, w: &What) {
         return;
     }
     if *w == What::Widget(Island::Apps) {
-        return more_apps(ui);
-    }
-    if *w != What::Widget(Island::Wallpaper) {
-        return;
-    }
-    for row in st.wallpapers.chunks(3) {
-        for (p, r) in row.iter().zip(a.cut_top(88.0).columns(3, 8.0)) {
-            let r = rect(r.x, r.y, r.w, r.h - 8.0);
-            match st.icon(&format!("wall:{p}")) {
-                Some(b) => ui.p.image(&b, r, 12.0, 1.0),
-                None => ui.plate(r, 12.0, ui.c.card),
-            }
-            let name = smooth_platform::util::file_stem(p);
-            ui.spot(r, &name, 12.0, Act::Wallpaper(p.clone()));
-        }
+        more_apps(ui);
     }
 }
 

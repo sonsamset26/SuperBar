@@ -35,10 +35,52 @@ pub fn detach(pid: u32) {
     spawn("--watch", pid, crashes());
 }
 
+/// Exit codes that represent external termination/logoff rather than an app crash.
+const CTRL_C_EXIT: u32 = 0xC000_013A;
+const LOGOFF_EXIT: u32 = 0xC000_026B;
+
+fn clean_quit_marker(pid: u32) -> std::path::PathBuf {
+    util::data_dir().join(format!("clean-{pid}.quit"))
+}
+
+/// Record that the app is leaving intentionally (Quit / session end) so the watchdog
+/// will never treat a clean shutdown as an unexpected crash.
+pub fn mark_clean_quit() {
+    let _ = std::fs::create_dir_all(util::data_dir());
+    let _ = std::fs::write(clean_quit_marker(std::process::id()), b"1");
+}
+
+pub fn clear_clean_quit() {
+    let dir = util::data_dir();
+    let _ = std::fs::remove_file(clean_quit_marker(std::process::id()));
+    // Prune stale `clean-<pid>.quit` markers left behind by already-exited instances.
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
+            let Some(pid) = name.strip_prefix("clean-").and_then(|s| s.strip_suffix(".quit")).and_then(|s| s.parse::<u32>().ok()) else {
+                continue;
+            };
+            if pid != std::process::id() && ended(pid, Duration::ZERO) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+}
+
+fn take_clean_quit(pid: u32) -> bool {
+    let p = clean_quit_marker(pid);
+    let existed = p.exists();
+    if existed {
+        let _ = std::fs::remove_file(p);
+    }
+    existed
+}
+
 /// Come back after a crash, but not in circles, and not when somebody ended it on purpose. Says how many crashes in a row
 /// that makes. After the third the taskbar stays with Windows.
 fn again(code: u32, lived: Duration, before: u32) -> Option<u32> {
-    let crashed = code == PANIC || code >= 0xC000_0000;
+    let crashed = code == PANIC || (code >= 0xC000_0000 && !matches!(code, CTRL_C_EXIT | LOGOFF_EXIT));
     let row = if lived < Duration::from_secs(60 * 60) { before + 1 } else { 1 };
     (crashed && lived > Duration::from_secs(60) && row < 3).then_some(row)
 }
@@ -83,7 +125,8 @@ pub fn watch(pid: u32) {
         smooth_platform::wins::peek(None);
     }
     put_back();
-    let row = end.and_then(|(code, lived)| again(code, lived, before));
+    let clean_quit = take_clean_quit(pid);
+    let row = (!clean_quit).then(|| end.and_then(|(code, lived)| again(code, lived, before))).flatten();
     if let (Some(row), false, Ok(exe)) = (row, running(), std::env::current_exe()) {
         let _ = Command::new(exe).env(CRASHES, row.to_string()).spawn();
         return;
@@ -137,6 +180,7 @@ mod tests {
         assert!(again(PANIC, late, 0).is_some() && again(0xC000_0005, late, 0).is_some());
         assert!(again(PANIC, soon, 0).is_none() && again(0xC000_0005, soon, 0).is_none());
         assert!(again(0, late, 0).is_none() && again(1, late, 0).is_none(), "ended by somebody");
+        assert!(again(CTRL_C_EXIT, late, 0).is_none() && again(LOGOFF_EXIT, late, 0).is_none(), "logoff/ctrl-c is not a crash");
     }
     #[test]
     fn whoever_keeps_crashing_leaves_the_taskbar_to_windows() {

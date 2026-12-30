@@ -31,6 +31,12 @@ fn ask(kind: &GUID, name: &str, pattern: PCWSTR, suggest: PCWSTR) -> Option<Stri
 pub fn picture() -> Option<String> {
     ask(&FileOpenDialog, tr("Picture"), w!("*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp"), PCWSTR::null())
 }
+pub fn wallpaper_image() -> Option<String> {
+    ask(&FileOpenDialog, tr("Wallpaper"), w!("*.jpg;*.jpeg;*.png;*.webp;*.bmp"), PCWSTR::null())
+}
+pub fn video() -> Option<String> {
+    ask(&FileOpenDialog, "Video", w!("*.mp4;*.mkv;*.mov;*.webm;*.avi"), PCWSTR::null())
+}
 pub fn program() -> Option<String> {
     ask(&FileOpenDialog, tr("Programs"), w!("*.exe"), PCWSTR::null())
 }

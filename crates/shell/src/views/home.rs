@@ -153,7 +153,7 @@ pub fn draw(ui: &mut Ui) {
     if let Some(d) = st.second(st.today()) {
         date += &format!(" · {}", d.full);
     }
-    ui.text(&date, rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
+    ui.text(&date, rect(head.x, head.y + 28.0, head.w, 20.0), 14.0, 400, c.dim);
 
     if parts.media {
         media(ui, a.cut_top(116.0));
@@ -223,7 +223,7 @@ fn month_events(st: &State, ctx: Ctx) -> (usize, f32) {
     (n, rest + n as f32 * EVENT)
 }
 pub fn month_size(st: &State, ctx: Ctx) -> (f32, f32) {
-    (384.0, month_events(st, ctx).1)
+    (412.0, month_events(st, ctx).1)
 }
 /// The month on its own, for the clock.
 pub fn month(ui: &mut Ui) {
@@ -559,20 +559,20 @@ pub fn body(ui: &mut Ui) {
                 } else {
                     ui.icon_button(close, g::CLOSE, tr("Dismiss all"), Act::NotesDismiss(std::iter::once(n.id).chain(row.behind.iter().copied()).collect()));
                 }
-                ui.right(&ago(st, n.at), rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), 11.5, 400, c.faint);
-                ui.headline(&n.title, n.source.as_deref(), rect(r.x, r.y + 6.0, r.w - 64.0, 20.0), 13.0);
+                ui.right(&ago(st, n.at), rect(r.right() - 64.0, r.y + 7.0, 60.0, 18.0), 12.5, 400, c.faint);
+                ui.headline(&n.title, n.source.as_deref(), rect(r.x, r.y + 5.0, r.w - 68.0, 22.0), 14.5);
                 let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
-                let mut words = rect(r.x, r.y + 25.0, r.w, 32.0);
+                let mut words = rect(r.x, r.y + 26.0, r.w, 34.0);
                 if let Some(from) = row.group {
                     let b = words.cut_right(60.0);
                     let b = rect(b.x + 4.0, b.y + 3.0, 54.0, 24.0);
                     let label = if row.open { tr("Only the newest") } else { tr("Show all of them") };
                     ui.plate(b, 12.0, c.card);
                     ui.p.icon(if row.open { g::UP } else { g::DOWN }, rect(b.right() - 24.0, b.y, 20.0, b.h), 10.0, c.dim);
-                    ui.right(&format!("+{}", row.behind.len()), rect(b.x, b.y, b.w - 26.0, b.h), 11.5, 600, c.dim);
+                    ui.right(&format!("+{}", row.behind.len()), rect(b.x, b.y, b.w - 26.0, b.h), 12.5, 600, c.dim);
                     ui.spot(b, label, 12.0, Act::Unfold(from)).detail = n.app.clone();
                 }
-                ui.p.text(&body, words, smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
+                ui.p.text(&body, words, smooth_compose::TextStyle { size: 13.5, weight: 400, align: Align::Left, color: c.dim, wrap: true });
             }
         }
     }
@@ -592,30 +592,30 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize, fixed: Option<usize>) {
         ui.button(head.cut_right(68.0).inset(2.0, 3.0), None, tr("Today"), Kind::Normal, Act::Day(today));
     }
     let title = st.month_year(st.day);
-    let w = ui.p.measure(&title, 14.0, 600) + 34.0;
+    let w = ui.p.measure(&title, 16.0, 600) + 34.0;
     let mut t = head.cut_left(w);
     if fixed.is_none() {
         ui.spot(t.inset(-4.0, 3.0), tr("Whole month"), 9.0, Act::Month).role = Role::Toggle(st.month);
-        ui.p.icon(if st.month { g::UP } else { g::DOWN }, t.cut_right(20.0), 10.0, c.dim);
+        ui.p.icon(if st.month { g::UP } else { g::DOWN }, t.cut_right(20.0), 11.0, c.dim);
         head.cut_left(8.0);
     }
-    ui.text(&title, t, 14.0, 600, c.text);
+    ui.text(&title, t, 16.0, 600, c.text);
     // What the chosen day is called in the second calendar, if that fits.
-    if let Some(d) = st.second(st.day).filter(|d| ui.p.measure(&d.full, 12.0, 400) <= head.w) {
-        ui.text(&d.full, head, 12.0, 400, c.faint);
+    if let Some(d) = st.second(st.day).filter(|d| ui.p.measure(&d.full, 13.5, 400) <= head.w) {
+        ui.text(&d.full, head, 13.5, 400, c.faint);
     }
 
     let (from, len) = st.month_of(st.day);
     let first = if whole { from } else { st.day }.week_start(st.first_day());
     let names = a.cut_top(22.0).columns(7, 4.0);
     for (i, r) in names.into_iter().enumerate() {
-        ui.center(weekday_short(first.add(i as i64).weekday()).trim_end_matches('.'), r, 11.5, 400, c.faint);
+        ui.center(weekday_short(first.add(i as i64).weekday()).trim_end_matches('.'), r, 13.0, 600, c.dim);
     }
     for week in 0..weeks {
         for (i, r) in a.cut_top(40.0).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
             let d = first.add((week * 7 + i) as i64);
             let on = d == st.day;
-            let q = r.center(36.0, 36.0);
+            let q = r.center(38.0, 38.0);
             if on {
                 ui.p.fill(q, 12.0, c.accent);
             } else if d == today {
@@ -629,11 +629,11 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize, fixed: Option<usize>) {
                 c.text
             };
             let mut number = rect(q.x, q.y - 1.0, q.w, q.h - 4.0);
-            let mut dots = q.bottom() - 6.5;
+            let mut dots = q.bottom() - 5.5;
             let mut detail = String::new();
             // The day of the second calendar goes between the two, so that the month needs no more room.
             if let Some(o) = st.second(d) {
-                number.y -= 4.5;
+                number.y -= 5.0;
                 dots += 2.5;
                 let color = if on || col == c.faint {
                     col
@@ -643,16 +643,16 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize, fixed: Option<usize>) {
                     c.dim
                 };
                 // The first of a month says which one it is.
-                let short = if o.first() && ui.p.measure(&o.title, 9.0, 400) <= r.w { &o.title } else { &o.number };
-                ui.center(short, rect(r.x, q.y + 18.0, r.w, 12.0), 9.0, 400, color);
+                let short = if o.first() && ui.p.measure(&o.title, 11.5, 400) <= r.w { &o.title } else { &o.number };
+                ui.center(short, rect(r.x, q.y + 20.0, r.w, 13.0), 11.5, 400, color);
                 detail = o.full.clone();
             }
-            ui.center(&st.day_number(d), number, 13.5, 600, col);
+            ui.center(&st.day_number(d), number, 14.5, 600, col);
             let n = st.count(d, 3);
             for k in 0..n {
                 ui.p.circle(q.cx() + (k as f32 - (n as f32 - 1.0) / 2.0) * 5.0, dots, 1.7, if on { c.on_accent } else { c.accent });
             }
-            let spot = ui.spot(q, &st.long_date(d), 12.0, Act::Day(d));
+            let spot = ui.spot(q, &st.long_date(d), 13.0, Act::Day(d));
             spot.role = Role::Radio(on);
             spot.detail = detail;
         }
@@ -660,12 +660,12 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize, fixed: Option<usize>) {
     a.cut_top(8.0);
     let list = a.cut_top(events as f32 * EVENT);
     match st.agenda(st.day).len() {
-        0 => ui.text(tr("Nothing planned"), list.inset(4.0, 0.0), 13.0, 400, c.dim),
+        0 => ui.text(tr("Nothing planned"), list.inset(4.0, 0.0), 14.5, 400, c.dim),
         n => ui.out.day = Some((list, n as f32 * EVENT)),
     }
     a.cut_top(8.0);
     let hint = if st.day == today { tr("Add to today: lunch 13:00") } else { tr("Add to this day: lunch 13:00") };
-    ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 13.0);
+    ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 14.0);
 }
 
 /// Where a row of the list of the day is.
@@ -687,26 +687,26 @@ pub fn day(ui: &mut Ui) {
         })
         .collect();
     // The titles stay in line, also behind a long time.
-    let wide = times.iter().map(|t| ui.p.measure(&t.1, 12.5, 600) + 8.0).fold(62.0, f32::max);
+    let wide = times.iter().map(|t| ui.p.measure(&t.1, 13.5, 600) + 8.0).fold(64.0, f32::max);
     for (i, ((_, end, title, place, own, link), (all_day, when))) in list.iter().zip(&times).enumerate() {
         let mut r = day_row(w, i).inset(0.0, 2.0);
         ui.plate(r, 11.0, c.card);
         let past = st.day < st.today() || !all_day && *end < st.now;
         ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
         r.cut_left(18.0);
-        ui.text(when, r.cut_left(wide), 12.5, 600, c.dim);
+        ui.text(when, r.cut_left(wide), 13.5, 600, c.dim);
         if let Some(k) = own {
             ui.icon_button(r.cut_right(32.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::EventDelete(*k));
         }
         if let Some(link) = link.as_ref().filter(|_| !past) {
-            let w = ui.p.measure(tr("Join"), 12.5, 600) + 22.0;
+            let w = ui.p.measure(tr("Join"), 13.5, 600) + 22.0;
             ui.button(r.cut_right(w + 5.0).center(w, 26.0), None, tr("Join"), Kind::Normal, Act::Join(link.clone())).detail = title.clone();
             r.cut_right(6.0);
         }
-        let w = ui.p.measure(title, 13.0, 400).min(r.w);
-        ui.text(title, r, 13.0, 400, if past { c.dim } else { c.text });
+        let w = ui.p.measure(title, 14.5, 400).min(r.w);
+        ui.text(title, r, 14.5, 400, if past { c.dim } else { c.text });
         if !place.is_empty() && r.w - w > 60.0 {
-            ui.text(place, rect(r.x + w + 10.0, r.y, r.w - w - 18.0, r.h), 12.0, 400, c.faint);
+            ui.text(place, rect(r.x + w + 10.0, r.y, r.w - w - 18.0, r.h), 13.0, 400, c.faint);
         }
     }
 }

@@ -46,7 +46,15 @@ pub fn clean_beside(exe: &Path) {
     }
 }
 
+/// Self-update is disabled until SuperBar ships signed releases from its own repository.
+/// Leaving upstream `fursonek/smooth` active would download/run upstream `smooth.exe`.
+pub const ENABLED: bool = false;
+
 pub fn look(link: &Link) {
+    if !ENABLED {
+        link.send(Msg::Release(Answer::Nothing));
+        return;
+    }
     let link = link.clone();
     thread("update", move || {
         link.send(Msg::Release(match web::get(&format!("https://api.github.com/repos/{REPO}/releases/latest")) {
@@ -59,6 +67,10 @@ pub fn look(link: &Link) {
 
 /// Fetch it and put it in place. When that has worked, this program only has to end.
 pub fn fetch(link: &Link, r: Release, trial: bool) {
+    if !ENABLED {
+        link.send(Msg::Updated(Err("Cập nhật tự động đang tạm tắt trên SuperBar".into())));
+        return;
+    }
     let link = link.clone();
     thread("update", move || {
         let done = bytes(&link, &r).and_then(|b| replace(&exe(), &b, &r, trial));
@@ -142,6 +154,9 @@ fn wait(p: &mut Child, time: Duration) -> Option<bool> {
 /// The old program, started under its new name: wait for the running copy to end, start the new one,
 /// and take its place again if it ends badly or never gets anywhere.
 pub fn hand_over(pid: u32, version: &str, args: &[String]) {
+    if !ENABLED {
+        return;
+    }
     if !guard::ended(pid, Duration::from_secs(20)) {
         smooth_platform::wins::end(pid);
     }
@@ -200,6 +215,11 @@ mod tests {
         assert!(!old.exists());
         t.join().unwrap();
     }
+    #[test]
+    fn updater_stays_disabled_against_upstream() {
+        const { assert!(!ENABLED) };
+    }
+
     /// Something that is not the program must leave the running one alone.
     #[test]
     fn a_wrong_file_changes_nothing() {

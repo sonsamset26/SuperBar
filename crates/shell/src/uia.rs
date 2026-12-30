@@ -15,7 +15,7 @@ use smooth_core::config::Island;
 use smooth_core::Rect;
 use smooth_platform::util::{hwnd, id as handle};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -66,6 +66,8 @@ impl Snap {
 
 thread_local! {
     static SNAPS: RefCell<HashMap<isize, Rc<Snap>>> = RefCell::default();
+    /// Active overlay input HWNDs so `WM_GETOBJECT` can always answer even while snapshots are deferred.
+    static WINDOWS: RefCell<HashSet<isize>> = RefCell::default();
     /// What was chosen in a list last time, so that a change is said once.
     static CHOSEN: RefCell<String> = RefCell::default();
 }
@@ -109,8 +111,14 @@ pub fn decode(id: usize) -> Option<(Slot, Place)> {
     Some((slot, place))
 }
 
-/// Copy what is shown now.
+/// Copy what is shown now. Query-only automation clients need a current tree even without event subscriptions.
 pub fn publish(a: &App) {
+    WINDOWS.with_borrow_mut(|wins| {
+        wins.clear();
+        for s in &a.screens {
+            wins.insert(s.input);
+        }
+    });
     let all = a.screens.iter().map(|s| {
         let mut out = Snap { origin: (s.m.x, s.m.y), ..Default::default() };
         let slots = [Slot::Menu, Slot::Sheet, Slot::Pop, Slot::Note].into_iter().chain(s.bar.iter().map(|b| Slot::Bar(b.0)));
@@ -192,7 +200,9 @@ pub fn focused(a: &App) {
 }
 /// The window is about to go.
 pub fn forget(win: isize) {
-    if SNAPS.with_borrow_mut(|s| s.remove(&win)).is_some() {
+    let had_win = WINDOWS.with_borrow_mut(|w| w.remove(&win));
+    let had_snap = SNAPS.with_borrow_mut(|s| s.remove(&win)).is_some();
+    if had_win || had_snap {
         unsafe {
             UiaReturnRawElementProvider(hwnd(win), WPARAM(0), LPARAM(0), None);
         }
@@ -201,8 +211,11 @@ pub fn forget(win: isize) {
 
 pub fn answer(h: HWND, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
     let win = handle(h);
-    if l.0 as i32 != UiaRootObjectId || !SNAPS.with_borrow(|s| s.contains_key(&win)) {
+    if l.0 as i32 != UiaRootObjectId || !WINDOWS.with_borrow(|wins| wins.contains(&win)) {
         return None;
+    }
+    if !SNAPS.with_borrow(|s| s.contains_key(&win)) {
+        win::push(Ev::UiaSync);
     }
     let root: IRawElementProviderSimple = Root { win }.into();
     Some(unsafe { UiaReturnRawElementProvider(h, w, l, &root) })
@@ -476,5 +489,26 @@ mod tests {
             }
         }
         assert_eq!(decode(0), None);
+    }
+
+    #[test]
+    fn registered_window_preserves_snapshot_until_forget() {
+        let win = 0x1234isize;
+        WINDOWS.with_borrow_mut(|w| {
+            w.clear();
+            w.insert(win);
+        });
+        let snapshot = Rc::new(Snap::default());
+        SNAPS.with_borrow_mut(|s| {
+            s.clear();
+            s.insert(win, snapshot.clone());
+        });
+        assert!(WINDOWS.with_borrow(|w| w.contains(&win)));
+        // Calling answer for an unrelated object id ignores it without triggering sync.
+        assert!(answer(hwnd(win), WPARAM(0), LPARAM(0)).is_none());
+        assert!(Rc::ptr_eq(&snap(win), &snapshot));
+        forget(win);
+        assert!(!WINDOWS.with_borrow(|w| w.contains(&win)));
+        assert!(!SNAPS.with_borrow(|s| s.contains_key(&win)));
     }
 }

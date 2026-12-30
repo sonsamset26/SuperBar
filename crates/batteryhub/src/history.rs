@@ -367,7 +367,8 @@ impl History {
         Self::load_from(&Self::path(edition), settings_key)
     }
 
-    fn load_from(path: &Path, settings_key: &str) -> Self {
+    /// Load an explicit history path (also used by isolated fixtures). Legacy migration uses the supplied registry key.
+    pub fn load_from(path: &Path, settings_key: &str) -> Self {
         match std::fs::read(path) {
             Ok(bytes) => return Self::decode(&bytes),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}

@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::*;
 use windows::Win32::System::RemoteDesktop::*;
@@ -96,6 +97,10 @@ pub enum Ev {
     Drop(isize, crate::drop::Load, (i32, i32), Vec<String>, Vec<Vec<u8>>, Option<String>),
     /// A screen reader or another tool wants something from the place with this number.
     Ask(isize, usize, crate::uia::Ask),
+    /// An accessibility client connected via `WM_GETOBJECT` and needs the current UIA tree.
+    UiaSync,
+    /// The standalone Settings window received `WM_CLOSE`.
+    SettingsClose,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,9 +149,14 @@ thread_local! {
     static HIGH: Cell<u16> = const { Cell::new(0) };
     static CALLED: Cell<bool> = const { Cell::new(false) };
     static WATCHED: Cell<isize> = const { Cell::new(0) };
-    static IDS: Cell<[u32; 3]> = const { Cell::new([0; 3]) };
+    static IDS: Cell<[u32; 4]> = const { Cell::new([0; 4]) };
+    static BH_IPC: RefCell<Option<crate::batteryhub::Ipc>> = const { RefCell::new(None) };
     /// Tells us about the keyboard on the screen while we want it there.
     static PANE: RefCell<Option<(IFrameworkInputPane, u32)>> = const { RefCell::new(None) };
+}
+
+pub fn set_batteryhub_ipc(ipc: Option<crate::batteryhub::Ipc>) {
+    BH_IPC.set(ipc);
 }
 
 pub const WAKE: u32 = WM_APP + 1;
@@ -213,7 +223,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             let _ = ClientToScreen(h, &mut p);
             (p.x, p.y)
         };
-        let [shell, explorer, call] = IDS.get();
+        let [shell, explorer, call, bh_names] = IDS.get();
         match m {
             WM_MOUSEMOVE => {
                 let_click_take_front(h);
@@ -380,6 +390,18 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
                 return DefWindowProcW(h, m, w, l);
             }
+            WM_COPYDATA => {
+                if let Some(cds) = (l.0 as *const COPYDATASTRUCT).as_ref() {
+                    if cds.cbData <= 1_048_576 && ::batteryhub::install::is_same_exe_window(HWND(w.0 as *mut _)) {
+                        let bytes = if !cds.lpData.is_null() && cds.cbData > 0 { std::slice::from_raw_parts(cds.lpData as *const u8, cds.cbData as usize) } else { &[] };
+                        let reply = BH_IPC.with_borrow(|ipc| ipc.as_ref().map(|h| h.handle_copydata(cds.dwData, bytes)));
+                        if let Some(res) = reply {
+                            return LRESULT(res);
+                        }
+                    }
+                }
+                return LRESULT(0);
+            }
             // ABN_POSCHANGED (1): Explorer recalculated the work area; check our strip.
             // ABN_FULLSCREENAPP (2) and friends: look at the windows again.
             STRIP if w.0 == 1 => push(Ev::Strip),
@@ -387,6 +409,13 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
             _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize { Call::Quit } else { Call::Show })),
+            _ if m == bh_names && bh_names != 0 => {
+                BH_IPC.with_borrow(|ipc| {
+                    if let Some(h) = ipc.as_ref() {
+                        h.names_changed();
+                    }
+                });
+            }
             _ => return DefWindowProcW(h, m, w, l),
         }
         LRESULT(0)
@@ -395,18 +424,58 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 
 pub const CLASS: PCWSTR = w!("SmoothShell");
 const HOST: PCWSTR = w!("SmoothShellHost");
+const SETTINGS_CLASS: PCWSTR = w!("SuperBarSettings");
 /// GUID_ENERGY_SAVER_STATUS of winnt.h: off, on, or on and strict.
 const ENERGY_SAVER: GUID = GUID::from_u128(0x550e8400_e29b_41d4_a716_446655440000);
+
+unsafe extern "system" fn settings_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    unsafe {
+        match m {
+            WM_CLOSE => {
+                push(Ev::SettingsClose);
+                LRESULT(0)
+            }
+            WM_SYSCOMMAND => DefWindowProcW(h, m, w, l),
+            WM_MOUSEACTIVATE => LRESULT(MA_ACTIVATE as isize),
+            WM_SYSKEYDOWN if w.0 as u16 == VK_F4.0 => DefWindowProcW(h, m, w, l),
+            WM_MOUSEMOVE => {
+                let me = id(h);
+                if WATCHED.replace(me) != me {
+                    let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0 };
+                    let _ = TrackMouseEvent(&mut t);
+                }
+                let mut p = POINT { x: (l.0 & 0xffff) as i16 as i32, y: (l.0 >> 16 & 0xffff) as i16 as i32 };
+                let _ = ClientToScreen(h, &mut p);
+                push(Ev::Move(me, p.x, p.y));
+                LRESULT(0)
+            }
+            _ => proc(h, m, w, l),
+        }
+    }
+}
 
 pub fn register() -> Result<()> {
     unsafe {
         let hi = GetModuleHandleW(None)?;
-        IDS.set([RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated")), call_message()]);
+        IDS.set([RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated")), call_message(), ::batteryhub::rename::names_changed_message()]);
         for name in [CLASS, HOST] {
             let wc = WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: name, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
             if RegisterClassW(&wc) == 0 {
                 return Err(Error::from_thread());
             }
+        }
+        let icon = LoadIconW(Some(hi.into()), PCWSTR(std::ptr::without_provenance(1))).unwrap_or_default();
+        let swc = WNDCLASSW {
+            style: CS_DBLCLKS,
+            lpfnWndProc: Some(settings_proc),
+            hInstance: hi.into(),
+            hIcon: icon,
+            hCursor: LoadCursorW(None, IDC_ARROW)?,
+            lpszClassName: SETTINGS_CLASS,
+            ..Default::default()
+        };
+        if RegisterClassW(&swc) == 0 {
+            return Err(Error::from_thread());
         }
         Ok(())
     }
@@ -502,7 +571,6 @@ pub fn host() -> Result<isize> {
         for m in IDS.get() {
             let _ = ChangeWindowMessageFilterEx(h, m, MSGFLT_ALLOW, None);
         }
-        smooth_platform::clipboard::watch(id(h));
         Ok(id(h))
     }
 }
@@ -592,6 +660,42 @@ pub fn below(h: isize, other: isize) {
 pub fn destroy(h: isize) {
     unsafe {
         let _ = DestroyWindow(hwnd(h));
+    }
+}
+
+/// Independent top-level Settings window (on taskbar & Alt+Tab, never topmost, supports minimize/restore).
+pub fn settings_window(x: i32, y: i32, w: i32, h: i32, title: &str) -> Result<isize> {
+    unsafe {
+        let hi = GetModuleHandleW(None)?;
+        let title = HSTRING::from(title);
+        let hwnd =
+            CreateWindowExW(WS_EX_APPWINDOW | WS_EX_NOREDIRECTIONBITMAP, SETTINGS_CLASS, &title, WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU | WS_VISIBLE, x, y, w, h, None, None, Some(hi.into()), None)?;
+        let on = BOOL(1);
+        use windows::Win32::Graphics::Dwm::*;
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_HOSTBACKDROPBRUSH, &on as *const _ as _, 4);
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        smooth_platform::util::foreground(hwnd);
+        Ok(id(hwnd))
+    }
+}
+
+pub fn minimize(h: isize) {
+    unsafe {
+        let _ = ShowWindow(hwnd(h), SW_MINIMIZE);
+    }
+}
+
+pub fn restore_and_focus(h: isize) {
+    unsafe {
+        let w = hwnd(h);
+        let _ = ShowWindow(w, if IsIconic(w).as_bool() { SW_RESTORE } else { SW_SHOW });
+        smooth_platform::util::foreground(w);
+    }
+}
+
+pub fn move_win(h: isize, x: i32, y: i32) {
+    unsafe {
+        let _ = SetWindowPos(hwnd(h), None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
 }
 /// Make the thread that owns a window look at the list of events.
@@ -762,13 +866,13 @@ mod tests {
         };
         assert_eq!((ask(10), ask(20)), ((true, icon), (false, [1, 2, 3, 4])));
         // What is not sent by Windows is not touched, wherever it points to.
-        IDS.set([0xc123, 0, 0]);
+        IDS.set([0xc123, 0, 0, 0]);
         let mut q = MinRect { window: 10, rect: [0; 4] };
         for l in [0, 8, &raw mut q as isize] {
             let done = unsafe { listener(HWND::default(), 0xc123, WPARAM(HSHELL_GETMINRECT as usize), LPARAM(l)) };
             assert_eq!((done.0, q.rect), (0, [0; 4]));
         }
-        IDS.set([0; 3]);
+        IDS.set([0; 4]);
         aim(vec![]);
     }
     #[test]

@@ -103,7 +103,7 @@ fn kind(colls: &[HidColl], vid: u16, pid: u16, name: &str) -> DeviceKind {
 pub const DPI_VALUE: &str = "MouseDpi";
 
 pub fn dpi_shown() -> bool {
-    crate::util::reg_get_dword(crate::install::TASKBAR.settings_key, DPI_VALUE) != Some(0)
+    crate::util::reg_get_dword(crate::util::settings_key(), DPI_VALUE) != Some(0)
 }
 
 /// A DPI write is running: the hover card and the DPI dialog share this, one write at a time.

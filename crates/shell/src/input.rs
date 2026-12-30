@@ -69,6 +69,33 @@ pub enum Grab {
     Beside,
     /// The settings, taken where there is nothing to click: where the pointer was, and how far from the middle they were.
     Sheet((f32, f32), (f32, f32)),
+    SettingsPress {
+        place: Place,
+        button: Button,
+    },
+    SettingsSlide(Slide, Rect, bool),
+    SettingsScroll(f32),
+    SettingsText(Field),
+    SettingsDrag((i32, i32), (i32, i32)),
+}
+
+enum SettingsGrab {
+    Slide(Slide, Rect, bool),
+    Scroll(f32),
+    Text(Field),
+    Drag((i32, i32), (i32, i32)),
+}
+
+impl Grab {
+    fn clone_settings(&self) -> Option<SettingsGrab> {
+        match self {
+            Grab::SettingsSlide(s, r, t) => Some(SettingsGrab::Slide(s.clone(), *r, *t)),
+            Grab::SettingsScroll(d) => Some(SettingsGrab::Scroll(*d)),
+            Grab::SettingsText(f) => Some(SettingsGrab::Text(*f)),
+            Grab::SettingsDrag(p, o) => Some(SettingsGrab::Drag(*p, *o)),
+            _ => None,
+        }
+    }
 }
 
 /// Where something from another program can go when it rests on something of the bar.
@@ -130,13 +157,34 @@ impl App {
         self.screens.iter().position(|s| s.input == win)
     }
 
+    fn is_settings_win(&self, h: isize) -> bool {
+        self.settings_win.as_ref().is_some_and(|w| w.hwnd == h)
+    }
+
+    fn settings_focused(&self) -> bool {
+        self.settings_win.as_ref().is_some_and(|w| wins::foreground() == w.hwnd)
+    }
+
     pub fn input(&mut self, e: Ev) {
         match e {
             // The pointer has not moved then, only what is under it.
             Ev::Move(..) | Ev::Leave(_) if self.finger.is_some() => {}
+            Ev::Move(h, x, y)
+                if self.is_settings_win(h) || matches!(self.grab, Grab::SettingsPress { .. } | Grab::SettingsSlide(..) | Grab::SettingsScroll(_) | Grab::SettingsText(_) | Grab::SettingsDrag(..)) =>
+            {
+                self.touched = None;
+                self.settings_moved(x, y);
+            }
             Ev::Move(h, x, y) => {
                 self.touched = None;
                 self.moved(h, x, y)
+            }
+            Ev::Leave(h) if self.is_settings_win(h) => {
+                if matches!(self.grab, Grab::None) {
+                    if let Some(sw) = &mut self.settings_win {
+                        sw.clear_hover(&self.st, self.motion);
+                    }
+                }
             }
             Ev::Leave(h) => {
                 // Automatic checks only pretend to have a pointer, so Windows says it is not here.
@@ -146,10 +194,17 @@ impl App {
                     }
                 }
             }
+            Ev::Press(h, b, x, y) if self.is_settings_win(h) => self.settings_press(h, b, x, y),
             Ev::Press(h, b, x, y) => self.press(h, b, x, y),
+            Ev::Release(h, b, x, y)
+                if self.is_settings_win(h) || matches!(self.grab, Grab::SettingsPress { .. } | Grab::SettingsSlide(..) | Grab::SettingsScroll(_) | Grab::SettingsText(_) | Grab::SettingsDrag(..)) =>
+            {
+                self.settings_release(b, x, y);
+            }
             Ev::Release(h, b, x, y) => self.release(h, b, x, y),
             // Letting go ourselves also reports this, perhaps after the next press.
             Ev::Lost if !win::captured() => self.let_go(),
+            Ev::Wheel(h, d, x, y) if self.is_settings_win(h) => self.settings_wheel(d, x, y),
             Ev::Wheel(h, d, x, y) => self.wheel(h, d, x, y),
             Ev::Touch(h, t, x, y) => self.touch(h, t, x, y),
             // Somebody else may use it as well.
@@ -159,6 +214,145 @@ impl App {
             Ev::Ime(ime) => self.ime(ime),
             _ => {}
         }
+    }
+
+    fn settings_moved(&mut self, sx: i32, sy: i32) {
+        let Some((lx, ly)) = self.settings_win.as_ref().map(|w| w.local(sx, sy)) else { return };
+        match self.grab.clone_settings() {
+            Some(SettingsGrab::Drag((px, py), (ox, oy))) => {
+                if let Some(sw) = &mut self.settings_win {
+                    sw.move_to(ox + (sx - px), oy + (sy - py));
+                }
+                return;
+            }
+            Some(SettingsGrab::Scroll(d)) => {
+                if let Some(sw) = &mut self.settings_win {
+                    sw.drag_scroll(&self.st, self.motion, ly - d);
+                }
+                return;
+            }
+            Some(SettingsGrab::Slide(s, r, thick)) => {
+                self.slide(&s, r, thick, lx);
+                return;
+            }
+            Some(SettingsGrab::Text(f)) => {
+                self.settings_place_caret(f, lx, true);
+                return;
+            }
+            _ => {}
+        }
+        if let Some(sw) = &mut self.settings_win {
+            sw.set_hover(&self.st, self.motion, lx, ly);
+        }
+    }
+
+    fn settings_press(&mut self, h: isize, button: Button, sx: i32, sy: i32) {
+        if self.shown.menu.is_some() {
+            self.close_menu();
+        }
+        let Some((lx, ly, origin)) = self.settings_win.as_ref().map(|w| {
+            let (lx, ly) = w.local(sx, sy);
+            (lx, ly, w.origin)
+        }) else {
+            return;
+        };
+        if let Some(d) = self.settings_win.as_ref().and_then(|w| w.edge(lx, ly)).filter(|_| button == Button::Left) {
+            win::capture(Some(h));
+            self.grab = Grab::SettingsScroll(d);
+            if let Some(sw) = &mut self.settings_win {
+                sw.drag_scroll(&self.st, self.motion, ly - d);
+            }
+            return;
+        }
+        let hit = self.settings_win.as_ref().and_then(|w| {
+            let p = w.hit(lx, ly)?;
+            let (s, r) = w.spot(p)?;
+            Some((p, s.act.clone(), r))
+        });
+        let Some((place, act, r)) = hit else {
+            self.set_field(None);
+            if button == Button::Left {
+                win::capture(Some(h));
+                self.grab = Grab::SettingsDrag((sx, sy), origin);
+            }
+            return;
+        };
+        if self.st.field.is_some() && !matches!(act, Act::Field(_)) {
+            self.set_field(None);
+        }
+        win::capture(Some(h));
+        self.grab = match (&act, button) {
+            (Act::Slide(s), Button::Left) => {
+                let thick = r.h > 26.0;
+                self.slide(s, r, thick, lx);
+                Grab::SettingsSlide(s.clone(), r, thick)
+            }
+            (Act::Field(f), Button::Left) => {
+                self.set_field(Some(*f));
+                self.settings_place_caret(*f, lx, win::held(VK_SHIFT));
+                Grab::SettingsText(*f)
+            }
+            _ => Grab::SettingsPress { place, button },
+        };
+    }
+
+    fn settings_release(&mut self, button: Button, sx: i32, sy: i32) {
+        let grab = std::mem::replace(&mut self.grab, Grab::None);
+        win::capture(None);
+        match grab {
+            Grab::SettingsSlide(Slide::Size, ..) => {
+                if let Some(size) = self.st.size.take() {
+                    self.set(move |c| c.general.size = size);
+                }
+            }
+            Grab::SettingsPress { place, button: b } if b == button => {
+                let Some((monitor, scale, origin, lx, ly)) = self.settings_win.as_ref().map(|w| {
+                    let (lx, ly) = w.local(sx, sy);
+                    (w.monitor, w.scale, w.origin, lx, ly)
+                }) else {
+                    return;
+                };
+                if self.settings_win.as_ref().and_then(|w| w.hit(lx, ly)) == Some(place) {
+                    if let Some((act, alt, r)) = self.settings_win.as_ref().and_then(|w| w.spot(place)).map(|(s, r)| (s.act.clone(), s.alt.clone(), r)) {
+                        let chosen = if button == Button::Right { alt } else { act };
+                        let (mon_x, mon_y) = self.screen(monitor).map_or((0, 0), |s| (s.m.x, s.m.y));
+                        let gx = (sx - mon_x) as f32 / scale;
+                        let gy = (sy - mon_y) as f32 / scale;
+                        let gr = r.offset((origin.0 - mon_x) as f32 / scale, (origin.1 - mon_y) as f32 / scale);
+                        self.act(chosen, At { monitor, slot: Slot::Sheet, from: gr, x: gx, y: gy });
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn settings_wheel(&mut self, turn: win::Wheel, sx: i32, sy: i32) {
+        if let Some(sw) = &mut self.settings_win {
+            let (lx, ly) = sw.local(sx, sy);
+            sw.scroll(&self.st, self.motion, lx, ly, turn);
+        }
+    }
+
+    fn settings_place_caret(&mut self, f: Field, lx: f32, select: bool) {
+        if self.composing() {
+            self.cancel_ime();
+        }
+        let Some((r, size)) = self.settings_win.as_ref().and_then(|w| w.edit_rect(f)) else { return };
+        let sh = self.gfx.shared.clone();
+        let masked = self.st.masked(f);
+        let Some(t) = self.st.drafts.get_mut(&f) else { return };
+        let shown = if masked { "•".repeat(t.len()) } else { t.text.clone() };
+        let rtl = starts_rtl(&shown);
+        let width = |n: usize| sh.measure(&shown.chars().take(n).collect::<String>(), size, 400, None).0;
+        let full = width(t.len());
+        let at = if rtl { (r.right() - lx).max(0.0) } else { (lx - r.x).max(0.0) };
+        let pos = if at >= full { t.len() } else { (0..=t.len()).min_by(|&a, &b| (width(a) - at).abs().total_cmp(&(width(b) - at).abs())).unwrap_or(0) };
+        t.caret = pos;
+        if !select {
+            t.anchor = pos;
+        }
+        self.dirty |= topic::EDIT;
     }
 
     // The mouse.
@@ -289,7 +483,7 @@ impl App {
                 }
             }
             Grab::Island(i, grip) => self.drag_island(n, *i, at - grip),
-            Grab::Window | Grab::Beside => {}
+            Grab::Window | Grab::Beside | Grab::SettingsPress { .. } | Grab::SettingsSlide(..) | Grab::SettingsScroll(_) | Grab::SettingsText(_) | Grab::SettingsDrag(..) => {}
             Grab::Tray => self.drag_tray(),
             Grab::Sheet(from, was) => {
                 let by = (was.0 + x - from.0, was.1 + y - from.1);
@@ -904,7 +1098,21 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Grab::Tray => self.drop_tray(true),
-            Grab::Text(..) | Grab::Sheet(..) | Grab::Scroll(..) | Grab::Rim(..) | Grab::Beside => {}
+            Grab::SettingsSlide(Slide::Size, ..) => {
+                if let Some(size) = self.st.size.take() {
+                    self.set(move |c| c.general.size = size);
+                }
+            }
+            Grab::Text(..)
+            | Grab::Sheet(..)
+            | Grab::Scroll(..)
+            | Grab::Rim(..)
+            | Grab::Beside
+            | Grab::SettingsPress { .. }
+            | Grab::SettingsSlide(..)
+            | Grab::SettingsScroll(_)
+            | Grab::SettingsText(_)
+            | Grab::SettingsDrag(..) => {}
         }
     }
 
@@ -959,6 +1167,10 @@ impl App {
             Slide::Recent => self.set(|c| c.bar.recent = (Bar::RECENT_MAX as f32 * v).round() as u8),
             Slide::Shadows => self.set(|c| c.look.shadows = (v * 20.0).round() * 5.0),
             Slide::Corners => self.set(|c| c.look.corners = (v * 20.0).round() * 5.0),
+            Slide::FontSize => self.set(|c| {
+                let span = smooth_core::config::Look::FONT_SIZE_MAX - smooth_core::config::Look::FONT_SIZE_MIN;
+                c.look.font_size = smooth_core::config::Look::FONT_SIZE_MIN + ((span / 5.0) * v).round() * 5.0;
+            }),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
         }
     }
@@ -966,7 +1178,7 @@ impl App {
         match (s, &self.st.track) {
             // A song is moved once, when the finger lifts.
             (Slide::Seek, Some(t)) => {
-                let _ = self.to.media.send(smooth_platform::media::Cmd::Seek(t.position));
+                self.to.media(smooth_platform::media::Cmd::Seek(t.position));
             }
             // And so are the windows that end above the bar.
             (Slide::Distance | Slide::Size, _) => self.later(Tick::Settled, 300),
@@ -1260,6 +1472,9 @@ impl App {
 
     /// The field that has the caret when nothing else does.
     fn home_field(&self) -> Option<Field> {
+        if self.settings_focused() {
+            return Some(Field::Find);
+        }
         match self.panel()? {
             What::Start if self.st.start_folder.is_some() => None,
             What::Start => Some(Field::Search),
@@ -1365,12 +1580,15 @@ impl App {
             win::Ime::Preedit(s, cursor) => {
                 self.st.drafts.entry(f).or_default().set_preedit(&s, cursor);
                 self.dirty |= topic::EDIT;
+                if matches!(f, Field::Search | Field::Find | Field::Clips | Field::Filter) {
+                    self.edited(f);
+                }
             }
             win::Ime::Commit(s) => {
                 let changed = !s.is_empty();
                 self.st.drafts.entry(f).or_default().commit_preedit(&s);
                 self.dirty |= topic::EDIT;
-                if changed {
+                if changed || matches!(f, Field::Search | Field::Find | Field::Clips | Field::Filter) {
                     self.edited(f);
                 }
             }
@@ -1378,6 +1596,9 @@ impl App {
                 if let Some(t) = self.st.drafts.get_mut(&f) {
                     if t.preedit.take().is_some() {
                         self.dirty |= topic::EDIT;
+                        if matches!(f, Field::Search | Field::Find | Field::Clips | Field::Filter) {
+                            self.edited(f);
+                        }
                     }
                 }
             }
@@ -1411,9 +1632,13 @@ impl App {
     pub fn edited(&mut self, f: Field) {
         match f {
             Field::Search => {
-                (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
+                let q = self.st.draft_shown(f);
+                (self.st.results, self.st.selected) = (crate::search::results(&self.st, &q), 0);
                 self.later(Tick::Files, 120);
                 self.dirty |= topic::SEARCH;
+            }
+            Field::Find => {
+                self.dirty |= topic::VIEW;
             }
             Field::Town => self.later(Tick::Towns, 350),
             Field::Filter => self.filter_switcher(),
@@ -1439,12 +1664,13 @@ impl App {
             return;
         }
         let (ctrl, shift) = (win::held(VK_CONTROL), win::held(VK_SHIFT));
-        if self.shown.panel.is_none() && self.shown.menu.is_none() {
+        let in_settings = self.settings_focused();
+        if self.shown.panel.is_none() && self.shown.menu.is_none() && !in_settings {
             return;
         }
         let menu = self.shown.menu.is_some();
         let letters = self.shown.menu.as_ref().is_some_and(|m| m.what == What::Menu(Menu::Letters));
-        let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
+        let searching = self.panel() == Some(&What::Start) && !self.st.draft_shown(Field::Search).trim().is_empty();
         match k {
             VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN if ctrl && !menu && self.move_tile(k) => return,
             VK_ESCAPE if menu => return self.leave_menu(),
@@ -1458,9 +1684,9 @@ impl App {
             VK_ESCAPE if self.st.peek && self.panel() == Some(&What::Clips) => return self.peek(),
             VK_ESCAPE => {
                 match self.st.field {
-                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Find) => {
+                    Some(f) if !self.st.draft_shown(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Find) => {
                         self.st.drafts.insert(f, TextBox::default());
-                        self.dirty |= topic::EDIT;
+                        self.dirty |= topic::EDIT | topic::VIEW;
                         self.edited(f);
                     }
                     Some(Field::WifiPassword) => {
@@ -1468,6 +1694,7 @@ impl App {
                         self.forget_password();
                         self.dirty |= topic::VIEW;
                     }
+                    _ if in_settings => self.close_settings(),
                     _ => self.close(true),
                 }
                 return;

@@ -170,9 +170,37 @@ pub fn pcwstr(w: &[u16]) -> PCWSTR {
     PCWSTR(w.as_ptr())
 }
 
+/// Explicit test-only data root. Invalid values fail closed, never fall back to real user data.
+fn test_root() -> Option<&'static std::path::Path> {
+    static ROOT: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    ROOT.get_or_init(|| {
+        std::env::var_os("SUPERBAR_BH_TEST_ROOT").map(|p| {
+            let p = std::path::PathBuf::from(p);
+            assert!(p.is_absolute() && p.is_dir(), "SUPERBAR_BH_TEST_ROOT must be an existing absolute directory");
+            std::fs::canonicalize(p).expect("cannot resolve BatteryHub test root")
+        })
+    })
+    .as_deref()
+}
+
+/// Production compatibility by default; tests get a dedicated per-root HKCU namespace.
+pub fn settings_key() -> &'static str {
+    static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    KEY.get_or_init(|| match test_root() {
+        None => crate::install::TASKBAR.settings_key.into(),
+        Some(root) => {
+            let hash = root.to_string_lossy().to_lowercase().bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+            format!(r"Software\SuperBar\Test\BatteryHub-{hash:016x}")
+        }
+    })
+}
+
 /// `%LOCALAPPDATA%\BatteryHub\<edition>`: data the program keeps (battery history). Separate from
 /// the program folder, so it survives an update and the uninstaller asks before removing it.
 pub fn data_dir(edition: &str) -> std::path::PathBuf {
+    if let Some(root) = test_root() {
+        return root.join("BatteryHub").join(edition);
+    }
     let base = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
     base.join("BatteryHub").join(edition)
 }

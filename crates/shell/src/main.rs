@@ -3,6 +3,7 @@ mod acts;
 mod app;
 mod ask;
 mod batteryhub;
+mod boost;
 mod clips;
 mod drop;
 mod guard;
@@ -11,10 +12,12 @@ mod input;
 mod install;
 mod jobs;
 mod layout;
+mod livewall;
 mod overlay;
 mod pick;
 mod render;
 mod search;
+mod settings_win;
 mod start;
 mod state;
 mod surface;
@@ -68,6 +71,7 @@ fn main() {
             ::batteryhub::i18n::set_language("vi");
             ::batteryhub::rename::run_standalone(&args[1..]);
         }
+        "--wallpaper" => livewall::run_worker(&args[1..]),
         "--render" => {
             if let Err(e) = render::run(&args[1..]) {
                 eprintln!("{e}");

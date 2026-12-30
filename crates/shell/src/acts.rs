@@ -17,7 +17,7 @@ use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::toast::Click;
 use smooth_core::{feeds, quickadd, rect, Rect};
-use smooth_platform::{apps, audio, clipboard, desks, media, net, notify, power, stats, taskbar, tray, util, vault, wallpaper, wins};
+use smooth_platform::{apps, audio, clipboard, desks, media, net, notify, power, stats, taskbar, tray, util, vault, wins};
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT;
 
@@ -64,6 +64,9 @@ fn brings_nothing(a: &Act) -> bool {
             | Act::RestartExplorer
             | Act::Keyboard(_)
             | Act::BatteryHubRefresh
+            | Act::BoostScan
+            | Act::BoostClean
+            | Act::BoostReset
     )
 }
 
@@ -145,14 +148,70 @@ impl App {
                 }
             }
             Act::Close => self.close(true),
-            Act::BatteryHubRefresh => {
-                self.st.batteryhub.scanning = true;
-                self.dirty |= topic::POWER;
-                let _ = self.batteryhub_tx.send(crate::batteryhub::Cmd::Poll);
+            Act::MinimizeSettings => {
+                if let Some(sw) = &self.settings_win {
+                    win::minimize(sw.hwnd);
+                }
             }
-            Act::BatteryHubOpen(i) => {
+            Act::CloseSettings => self.close_settings(),
+            Act::BoostScan => {
+                if !self.st.boost.busy() {
+                    let turn = jobs::BOOST.next();
+                    self.st.boost = crate::boost::BoostState::Scanning(turn);
+                    self.dirty |= topic::STATS;
+                    let link = self.link.clone();
+                    util::thread("boost-scan", move || {
+                        let report = crate::boost::scan(&crate::boost::Scopes::system());
+                        link.send(jobs::Msg::BoostScanned(turn, report));
+                    });
+                }
+            }
+            Act::BoostClean => {
+                if let crate::boost::BoostState::Ready(_, report) = self.st.boost.clone() {
+                    if report.total_files() > 0 {
+                        let turn = jobs::BOOST.next();
+                        let targets = report.targets.clone();
+                        self.st.boost = crate::boost::BoostState::Cleaning(turn, report);
+                        self.dirty |= topic::STATS;
+                        // Also release SuperBar's own oversized bitmap caches without claiming RAM freed.
+                        self.thin_out();
+                        let link = self.link.clone();
+                        util::thread("boost-clean", move || {
+                            let res = crate::boost::clean(&targets, crate::boost::DEFAULT_MIN_AGE);
+                            link.send(jobs::Msg::BoostCleaned(turn, res));
+                        });
+                    }
+                }
+            }
+            Act::BoostReset => {
+                if !self.st.boost.busy() {
+                    let _ = jobs::BOOST.next();
+                    self.st.boost = crate::boost::BoostState::Idle;
+                    self.dirty |= topic::STATS;
+                }
+            }
+            Act::CleanTemps => {
+                self.expect();
                 self.close(false);
-                let _ = self.batteryhub_tx.send(crate::batteryhub::Cmd::OpenDashboard(i));
+                self.thin_out();
+                let link = self.link.clone();
+                util::thread("cleanup", move || {
+                    // Windows owns the system-level scan and confirmation. No silent flags, no elevation.
+                    if !util::open(&util::system("cleanmgr.exe")) {
+                        link.send(jobs::Msg::NotOpened("Disk Cleanup".into()));
+                    }
+                });
+            }
+            Act::BatteryHubRefresh => {
+                if self.st.cfg.status.batteryhub {
+                    self.st.batteryhub.scanning = true;
+                    self.dirty |= topic::POWER;
+                    self.batteryhub.poll(true);
+                }
+            }
+            Act::BatteryHubOpen(key) => {
+                self.close(false);
+                self.batteryhub.open_dashboard(key);
             }
             // The menu has the keyboard at the moment.
             Act::Keyboard(id) => self.type_with(if self.before != 0 { self.before } else { wins::foreground() }, id),
@@ -170,7 +229,7 @@ impl App {
             Act::Seek(to) => {
                 if let Some(t) = self.st.track.as_mut().filter(|t| t.can_seek) {
                     (t.position, t.at) = (to, Instant::now());
-                    let _ = self.to.media.send(media::Cmd::Seek(to));
+                    self.to.media(media::Cmd::Seek(to));
                     self.dirty |= topic::MEDIA;
                 }
             }
@@ -335,7 +394,7 @@ impl App {
                         self.dirty |= topic::MEDIA;
                     }
                 }
-                let _ = self.to.media.send(c);
+                self.to.media(c);
             }
             Act::Timer(s) => self.timer(Timer::new(s, false)),
             Act::Focus => self.timer(Timer::new(self.st.cfg.home.focus_minutes * 60, true)),
@@ -649,11 +708,24 @@ impl App {
             }
             Act::TrayMenu(i) => self.tray_icon(i, at, tray::Click::Right),
 
-            Act::Wallpaper(p) => {
-                let (x, y) = self.screen(at.monitor).map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
-                util::thread("set wallpaper", move || {
-                    wallpaper::set(&p, x, y);
-                })
+            Act::ChooseStaticWallpaper => jobs::choose_wallpaper(&self.link, at.monitor),
+            Act::ChooseLiveWallpaper => jobs::choose_video(&self.link),
+            Act::ToggleLiveWallpaper => {
+                if !self.st.cfg.look.live_wallpaper && self.st.cfg.look.live_wallpaper_path.is_empty() {
+                    jobs::choose_video(&self.link);
+                } else {
+                    self.st.live_wallpaper_paused = false;
+                    self.set(|c| c.look.live_wallpaper ^= true);
+                }
+            }
+            Act::PauseLiveWallpaper => {
+                self.st.live_wallpaper_paused ^= true;
+                self.sync_live_wallpaper();
+                self.dirty |= topic::WALL | topic::VIEW;
+            }
+            Act::RestartLiveWallpaper => {
+                self.restart_live_wallpaper();
+                self.dirty |= topic::WALL | topic::VIEW;
             }
             Act::ScreenDay(d) => {
                 self.st.screen_day = d.clamp(-59, 0);
@@ -757,6 +829,9 @@ impl App {
             }
             Act::LookForUpdate => self.look_for_update(),
             Act::Update => {
+                if !crate::update::ENABLED {
+                    return;
+                }
                 if let (Some(r), false) = (self.st.update.newer().cloned(), self.st.update.busy()) {
                     self.st.update.stage = Stage::Fetching(0.0);
                     self.dirty |= topic::UPDATE;

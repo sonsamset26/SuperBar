@@ -419,16 +419,20 @@ impl Overlay {
 
     /// Glass made of a blurred picture of the wallpaper; `None` for live blur or a plain colour.
     pub fn restyle(&mut self, st: &State, motion: Motion, solid: bool, wall: Option<&Rc<Bitmap>>) -> Result<()> {
-        let backdrop = match wall {
-            _ if solid => Backdrop::Solid,
+        let wall_brush = match wall {
             Some(b) => {
                 let l = self.gfx.layer()?;
                 l.paint(b.w as f32, b.h as f32, 1.0, |p| p.image(b, p.area(), 0.0, 1.0))?;
                 l.stretch()?;
-                let brush = l.brush().cast()?;
+                let brush: CompositionBrush = l.brush().cast()?;
                 self.wall = Some(l);
-                Backdrop::Wallpaper(brush)
+                Some(brush)
             }
+            None => None,
+        };
+        let backdrop = match &wall_brush {
+            _ if solid => Backdrop::Solid,
+            Some(brush) => Backdrop::Wallpaper(brush.clone()),
             None => Backdrop::Live,
         };
         self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), self.edge.inward(-1.0))?;
@@ -440,13 +444,24 @@ impl Overlay {
             done = done.and(s.redo(&cx, &self.style));
         }
         if let Some(b) = &self.band {
-            b.style(&self.style, &st.pal)?;
+            let band_style = self.band_style(st, wall_brush.as_ref())?;
+            b.style(band_style.as_ref().unwrap_or(&self.style), &st.pal)?;
         }
         self.target = None;
         if let Some((l, _)) = self.line.take() {
             self.bars.Children()?.Remove(&l.visual)?;
         }
         done.and(self.touch.tint(Self::glow(st)))
+    }
+
+    /// For `BlurStrip` when Windows Transparency Effects is disabled (`solid`), reuse the static
+    /// pre-blurred wallpaper brush on the strip band at zero per-frame DWM cost (High Contrast stays solid).
+    fn band_style(&self, st: &State, wall_brush: Option<&CompositionBrush>) -> Result<Option<GlassStyle>> {
+        if !st.transparent_blur() || !matches!(self.style.backdrop, Backdrop::Solid) {
+            return Ok(None);
+        }
+        let Some(brush) = wall_brush else { return Ok(None) };
+        Ok(Some(GlassStyle::new(&self.gfx, Backdrop::Wallpaper(brush.clone()), self.scale, (0.0, 0.0), self.edge.inward(-1.0))?))
     }
 
     /// Keep maximised windows off the bar.
@@ -474,7 +489,8 @@ impl Overlay {
     }
     /// The part of the monitor the bar needs, down to the edge: `left, top, right, bottom`.
     pub fn area(&self, st: &State) -> (i32, i32, i32, i32) {
-        let r = strip_rect(&self.m, self.edge, ((st.cfg.bar.distance + views::bar::PILL_H) * self.scale).round() as i32);
+        let deep = if layout::compact_strip(st) { layout::strip(st) } else { st.cfg.bar.distance + views::bar::PILL_H };
+        let r = strip_rect(&self.m, self.edge, (deep * self.scale).round() as i32);
         (r.left, r.top, r.right, r.bottom)
     }
     pub fn forget_strip(&mut self) {
@@ -484,6 +500,9 @@ impl Overlay {
 
     /// The bar is one piece now. What is full screen has nothing of the kind next to it.
     fn whole(&self, st: &State) -> bool {
+        if st.transparent_bar() {
+            return st.transparent_strip() && !self.kept_off && self.side == Side::Here;
+        }
         let wanted = match st.cfg.bar.backing {
             Backing::Off => false,
             Backing::Filled => self.filled,
@@ -504,7 +523,8 @@ impl Overlay {
     /// Live glass is blurred together with what lies around it, but only as far as there is glass in the same window. The
     /// islands would get brighter or darker whenever something opens above them, so a point of it lies there at all times.
     fn feel(&self, st: &State) -> Result<()> {
-        let live = matches!(self.style.backdrop, Backdrop::Live) && self.side == Side::Here;
+        let clear_resting = st.transparent_bar() && !st.transparent_blur() && self.pop.is_none() && self.sheet.is_none();
+        let live = matches!(self.style.backdrop, Backdrop::Live) && self.side == Side::Here && !clear_resting;
         if live {
             let (all, off) = (self.whole_screen(), (layout::strip(st) + REACH - 2.0) * self.scale);
             let r = self.edge.place(all, Seat { at: self.edge.turn(all).0 / 2.0, off, ..Default::default() });
@@ -520,7 +540,9 @@ impl Overlay {
         let (whole, time) = (self.whole(st), motion.popover());
         if whole && self.band.is_none() {
             let b = Glass::new(&self.gfx, (self.m.w as f32, self.m.h as f32))?;
-            b.style(&self.style, &st.pal)?;
+            let wall_brush = self.wall.as_ref().and_then(|l| l.brush().cast::<CompositionBrush>().ok());
+            let band_style = self.band_style(st, wall_brush.as_ref())?;
+            b.style(band_style.as_ref().unwrap_or(&self.style), &st.pal)?;
             b.flat()?;
             self.bars.Children()?.InsertAtBottom(&b.root)?;
             self.band = Some(b);
@@ -528,6 +550,16 @@ impl Overlay {
         if let Some(b) = &self.band {
             // Past the edges of the screen, so that its rim only shows towards the windows.
             b.move_to(Shape { rect: self.band_place(st, 4.0), radius: 0.0 }, None)?;
+            if st.transparent_strip() {
+                let eff = st.strip_tint_alpha(self.filled);
+                let top = st.pal.solid.alpha((eff * 0.80).clamp(0.0, 0.92));
+                let bottom = st.pal.solid.alpha(eff.clamp(0.0, 0.95));
+                let show_backdrop = st.transparent_blur();
+                let show_rim = (eff >= 0.20 || show_backdrop) && st.cfg.look.border != smooth_core::config::Border::Off;
+                b.translucent_strip(Some((top, bottom, show_backdrop, show_rim)), &st.pal, time)?;
+            } else {
+                b.translucent_strip(None, &st.pal, time)?;
+            }
             match (whole, b.visible()) {
                 (true, false) => b.fade_in(time)?,
                 (false, true) => b.fade_out(time)?,
@@ -536,10 +568,12 @@ impl Overlay {
         }
         // Islands that are leaving stay as they are.
         if self.side != Side::Gone {
+            let island_wash = st.transparent_bar() && !st.transparent_strip() && st.cfg.bar.transparent_tint > 0.0;
             for (i, s) in &self.bar {
                 // A panel, a message that reaches out of the strip and what hangs on the pointer have glass of their own.
                 let flat = matches!(s.what, What::Island(_)) && self.edge.turn((s.rect.w, s.rect.h)).1 <= views::bar::PILL_H && held != Some(*i);
-                s.glass.bare(whole && flat, time)?;
+                let wash = (flat && island_wash).then(|| st.pal.solid.alpha(st.cfg.bar.transparent_tint));
+                s.glass.bare((whole || st.transparent_bar()) && flat, wash, time)?;
             }
         }
         Ok(())

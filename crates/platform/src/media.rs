@@ -2,7 +2,10 @@
 use crate::image::{self, Pixels};
 use crate::Post;
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, AtomicU64, Ordering},
+    Arc, Mutex,
+};
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Foundation::TypedEventHandler;
@@ -71,6 +74,7 @@ pub enum Cmd {
     Source(usize),
     Players,
     Preview(u64, Button),
+    Stop,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -185,10 +189,10 @@ fn gather(first: Cmd, rx: &Receiver<Cmd>) -> (News, Option<Cmd>) {
 }
 
 /// The answer of a player or of Windows. One that hangs must not keep this thread for ever.
-fn answer<T: RuntimeType + 'static>(asked: Result<IAsyncOperation<T>>) -> Result<T> {
+fn answer<T: RuntimeType + 'static>(asked: Result<IAsyncOperation<T>>, stop: &AtomicBool) -> Result<T> {
     let (asked, until) = (asked?, Instant::now() + Duration::from_secs(3));
     while asked.Status()? == AsyncStatus::Started {
-        if Instant::now() > until {
+        if stop.load(Ordering::Acquire) || Instant::now() > until {
             let _ = asked.Cancel();
             return Err(Error::from_hresult(windows::Win32::Foundation::E_ABORT));
         }
@@ -197,22 +201,34 @@ fn answer<T: RuntimeType + 'static>(asked: Result<IAsyncOperation<T>>) -> Result
     asked.GetResults()
 }
 /// Windows refuses while players come and go. Without another try there would be no music until the next start.
-fn manager() -> Option<Manager> {
-    [0, 1, 2, 5, 15, 60, 300].into_iter().find_map(|wait| {
-        std::thread::sleep(Duration::from_secs(wait));
-        answer(Manager::RequestAsync()).ok()
-    })
+fn wait_retry(wait: Duration, stop: &AtomicBool) -> bool {
+    let until = Instant::now() + wait;
+    while !stop.load(Ordering::Acquire) && Instant::now() < until {
+        std::thread::park_timeout(until.saturating_duration_since(Instant::now()));
+    }
+    !stop.load(Ordering::Acquire)
+}
+fn manager(stop: &AtomicBool) -> Option<Manager> {
+    for wait in [0, 1, 2, 5, 15, 60, 300] {
+        if !wait_retry(Duration::from_secs(wait), stop) {
+            return None;
+        }
+        if let Ok(m) = answer(Manager::RequestAsync(), stop) {
+            return Some(m);
+        }
+    }
+    None
 }
 
 const TICKS: f64 = 1e7;
 
-fn cover(r: &IRandomAccessStreamReference) -> Option<Pixels> {
-    let s = answer(r.OpenReadAsync()).ok()?;
+fn cover(r: &IRandomAccessStreamReference, stop: &AtomicBool) -> Option<Pixels> {
+    let s = answer(r.OpenReadAsync(), stop).ok()?;
     let rd = DataReader::CreateDataReader(&s.GetInputStreamAt(0).ok()?).ok()?;
     // Some players do not know the size beforehand, or hand it over in pieces.
     let mut b = vec![];
     loop {
-        let (at, n) = (b.len(), answer::<u32>(rd.LoadAsync(1 << 16).and_then(|a| a.cast())).ok()? as usize);
+        let (at, n) = (b.len(), answer::<u32>(rd.LoadAsync(1 << 16).and_then(|a| a.cast()), stop).ok()? as usize);
         if n == 0 {
             return image::decode(&b, 400).ok();
         }
@@ -241,7 +257,7 @@ fn follow<'a>(current: &'a str, before: &'a str, players: &'a [Player], quiet: &
 
 struct Watch {
     session: Session,
-    tokens: [i64; 3],
+    tokens: [Option<i64>; 3],
 }
 impl Watch {
     fn new(session: Session, tx: &Sender<Cmd>) -> Result<Watch> {
@@ -253,19 +269,24 @@ impl Watch {
             }
         };
         let (a, b, c) = (send(Cmd::Song), send(Cmd::Changed), send(Cmd::Changed));
-        let tokens = [
-            session.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| a()))?,
-            session.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| b()))?,
-            session.TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| c()))?,
-        ];
-        Ok(Watch { session, tokens })
+        let mut watch = Watch { session, tokens: [None; 3] };
+        watch.tokens[0] = Some(watch.session.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| a()))?);
+        watch.tokens[1] = Some(watch.session.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| b()))?);
+        watch.tokens[2] = Some(watch.session.TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| c()))?);
+        Ok(watch)
     }
 }
 impl Drop for Watch {
     fn drop(&mut self) {
-        let _ = self.session.RemoveMediaPropertiesChanged(self.tokens[0]);
-        let _ = self.session.RemovePlaybackInfoChanged(self.tokens[1]);
-        let _ = self.session.RemoveTimelinePropertiesChanged(self.tokens[2]);
+        if let Some(t) = self.tokens[0] {
+            let _ = self.session.RemoveMediaPropertiesChanged(t);
+        }
+        if let Some(t) = self.tokens[1] {
+            let _ = self.session.RemovePlaybackInfoChanged(t);
+        }
+        if let Some(t) = self.tokens[2] {
+            let _ = self.session.RemoveTimelinePropertiesChanged(t);
+        }
     }
 }
 
@@ -308,133 +329,219 @@ fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), all: &[Sessio
     })
 }
 
-pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Sender<Cmd> {
+pub struct Worker {
+    pub id: u64,
+    tx: Sender<Cmd>,
+    stopping: Arc<AtomicBool>,
+    join: Option<std::thread::JoinHandle<()>>,
+}
+impl Worker {
+    pub fn stopping(&self) -> bool {
+        self.stopping.load(Ordering::Acquire)
+    }
+    pub fn finished(&self) -> bool {
+        self.join.as_ref().is_none_or(|j| j.is_finished())
+    }
+    pub fn send(&self, cmd: Cmd) {
+        if !self.stopping() {
+            let _ = self.tx.send(cmd);
+        }
+    }
+    pub fn stop(&self) {
+        if !self.stopping.swap(true, Ordering::AcqRel) {
+            let _ = self.tx.send(Cmd::Stop);
+            if let Some(join) = &self.join {
+                join.thread().unpark();
+            }
+        }
+    }
+}
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+static WORKER_ID: AtomicU64 = AtomicU64::new(0);
+static PLAYER_ID: AtomicU64 = AtomicU64::new(0);
+
+pub fn start(post: Post<(u64, Option<Track>)>, post_players: Post<(u64, Vec<Player>)>) -> Worker {
+    let id = WORKER_ID.fetch_add(1, Ordering::Relaxed) + 1;
     let (tx, rx) = channel();
     let own = tx.clone();
-    crate::util::thread("media", move || {
-        let Some(m) = manager() else { return };
-        let send = own.clone();
-        let _ = m.CurrentSessionChanged(&TypedEventHandler::new(move |_, _| {
-            let _ = send.send(Cmd::Sessions);
-            Ok(())
-        }));
-        let send = own.clone();
-        let _ = m.SessionsChanged(&TypedEventHandler::new(move |_, _| {
-            let _ = send.send(Cmd::Sessions);
-            Ok(())
-        }));
-        let mut watch: Option<Watch> = None;
-        let mut picked: Option<(Session, String)> = None;
-        let mut song = (String::new(), String::new(), None);
-        // Has a missing cover been asked for a second time?
-        let mut again = false;
-        let mut last: Option<Track> = None;
-        let (mut news, mut wish) = (News { sessions: true, ..Default::default() }, None);
-        let mut transports = Vec::new();
-        let mut players = Vec::new();
-        let mut sequence = 0;
-        let mut all: Vec<Session> = vec![];
-        loop {
-            if news.sessions {
-                all = m.GetSessions().map(|v| v.into_iter().collect()).unwrap_or_default();
-                // Windows also says so when only the current player changes: a session that is still there keeps its key
-                // and its subscription. A stale preview click must never control a replacement session.
-                let mut old = std::mem::take(&mut transports);
-                transports = all
-                    .iter()
-                    .filter_map(|s| match old.iter().position(|t: &Transport| t.session == *s) {
-                        Some(i) => Some(old.swap_remove(i)),
-                        None => {
-                            sequence += 1;
-                            Transport::new(sequence, s.clone(), &own).ok()
-                        }
-                    })
-                    .collect();
-            }
-            if let Some(Cmd::Preview(key, button)) = wish {
-                if let Some(p) = transports.iter().find(|p| p.key == key) {
-                    let _ = p.press(button);
-                }
-            }
-            if news.sessions || news.players {
-                let next: Vec<_> = transports.iter().filter_map(|p| p.state().ok()).collect();
-                if players != next {
-                    players = next;
-                    post_players(players.clone());
-                }
-            }
-            let other = match wish {
-                Some(Cmd::Source(i)) => all.get(i).map(|s| (s.clone(), name(s))),
-                _ => None,
-            };
-            let turn = other.is_some();
-            picked = other.or(picked);
-            let quiet = QUIET.lock().unwrap().clone();
-            if news.sessions || turn || watch.is_none() || news.players && !quiet.is_empty() {
-                let of = |app: &str| all.iter().find(|s| name(s) == app).cloned();
-                let before = watch.as_ref().map(|w| name(&w.session)).unwrap_or_default();
-                let chosen = picked.as_ref().and_then(|(s, app)| Some(all[place(&all, s, app, name)?].clone())).or_else(|| {
-                    let current = m.GetCurrentSession().ok()?;
-                    let id = name(&current);
-                    let app = follow(&id, &before, &players, &quiet);
-                    if app == id {
-                        Some(current)
-                    } else {
-                        of(app)
+    let stopping = Arc::new(AtomicBool::new(false));
+    let stop = stopping.clone();
+    let join = std::thread::Builder::new()
+        .name("media".into())
+        .stack_size(512 * 1024)
+        .spawn(move || {
+            struct ComGuard;
+            impl Drop for ComGuard {
+                fn drop(&mut self) {
+                    unsafe {
+                        windows::Win32::System::Com::CoUninitialize();
                     }
-                });
-                // Without news of sessions they are the ones they were, whatever object Windows hands out for them.
-                let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c || !news.sessions && !turn && name(c) == before);
-                if !same {
-                    watch = chosen.and_then(|c| Watch::new(c, &own).ok());
-                    news.song = true;
                 }
             }
-            if let Some(w) = &watch {
-                let s = &w.session;
-                let _ = match wish {
-                    Some(Cmd::Toggle) => s.TryTogglePlayPauseAsync().map(|_| ()),
-                    Some(Cmd::Next) => s.TrySkipNextAsync().map(|_| ()),
-                    Some(Cmd::Prev) => s.TrySkipPreviousAsync().map(|_| ()),
-                    Some(Cmd::Seek(t)) => s.TryChangePlaybackPositionAsync((t * TICKS) as i64).map(|_| ()),
-                    _ => Ok(()),
+            if unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) }.is_err() {
+                return;
+            }
+            let _com = ComGuard;
+            if stop.load(Ordering::Acquire) {
+                return;
+            }
+            let Some(m) = manager(&stop) else { return };
+            let send = own.clone();
+            let tok_cur = m.CurrentSessionChanged(&TypedEventHandler::new(move |_, _| {
+                let _ = send.send(Cmd::Sessions);
+                Ok(())
+            }));
+            let send = own.clone();
+            let tok_all = m.SessionsChanged(&TypedEventHandler::new(move |_, _| {
+                let _ = send.send(Cmd::Sessions);
+                Ok(())
+            }));
+            let mut watch: Option<Watch> = None;
+            let mut picked: Option<(Session, String)> = None;
+            let mut song = (String::new(), String::new(), None);
+            // Has a missing cover been asked for a second time?
+            let mut again = false;
+            let mut last: Option<Track> = None;
+            let (mut news, mut wish) = (News { sessions: true, ..Default::default() }, None);
+            let mut transports = Vec::new();
+            let mut players = Vec::new();
+            let mut all: Vec<Session> = vec![];
+            while !stop.load(Ordering::Acquire) {
+                if news.sessions {
+                    all = m.GetSessions().map(|v| v.into_iter().collect()).unwrap_or_default();
+                    // Windows also says so when only the current player changes: a session that is still there keeps its key
+                    // and its subscription. A stale preview click must never control a replacement session.
+                    let mut old = std::mem::take(&mut transports);
+                    transports = all
+                        .iter()
+                        .filter_map(|s| match old.iter().position(|t: &Transport| t.session == *s) {
+                            Some(i) => Some(old.swap_remove(i)),
+                            None => {
+                                let key = PLAYER_ID.fetch_add(1, Ordering::Relaxed) + 1;
+                                Transport::new(key, s.clone(), &own).ok()
+                            }
+                        })
+                        .collect();
+                }
+                if let Some(Cmd::Preview(key, button)) = wish {
+                    if let Some(p) = transports.iter().find(|p| p.key == key) {
+                        let _ = p.press(button);
+                    }
+                }
+                if news.sessions || news.players {
+                    let next: Vec<_> = transports.iter().filter_map(|p| p.state().ok()).collect();
+                    if players != next {
+                        players = next;
+                        if !stop.load(Ordering::Acquire) {
+                            post_players((id, players.clone()));
+                        }
+                    }
+                }
+                let other = match wish {
+                    Some(Cmd::Source(i)) => all.get(i).map(|s| (s.clone(), name(s))),
+                    _ => None,
                 };
-                if !(news.song || again || song.0.is_empty()) && song.2.is_none() {
-                    (news.song, again) = (true, true);
-                }
-                if news.song {
-                    if let Ok(p) = answer(s.TryGetMediaPropertiesAsync()) {
-                        let title = p.Title().map(|t| t.to_string()).unwrap_or_default();
-                        let artist = p.Artist().map(|t| t.to_string()).unwrap_or_default();
-                        let new = p.Thumbnail().ok().and_then(|t| cover(&t));
-                        // Keep the same picture object when nothing changed, so nothing is redrawn.
-                        let keep = song.0 == title && song.1 == artist && song.2.as_deref() == new.as_ref();
-                        if !keep {
-                            again &= song.0 == title && song.1 == artist;
-                            song = (title, artist, new.map(Arc::new));
+                let turn = other.is_some();
+                picked = other.or(picked);
+                let quiet = QUIET.lock().unwrap().clone();
+                if news.sessions || turn || watch.is_none() || news.players && !quiet.is_empty() {
+                    let of = |app: &str| all.iter().find(|s| name(s) == app).cloned();
+                    let before = watch.as_ref().map(|w| name(&w.session)).unwrap_or_default();
+                    let chosen = picked.as_ref().and_then(|(s, app)| Some(all[place(&all, s, app, name)?].clone())).or_else(|| {
+                        let current = m.GetCurrentSession().ok()?;
+                        let id = name(&current);
+                        let app = follow(&id, &before, &players, &quiet);
+                        if app == id {
+                            Some(current)
+                        } else {
+                            of(app)
                         }
+                    });
+                    // Without news of sessions they are the ones they were, whatever object Windows hands out for them.
+                    let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c || !news.sessions && !turn && name(c) == before);
+                    if !same {
+                        watch = chosen.and_then(|c| Watch::new(c, &own).ok());
+                        news.song = true;
                     }
                 }
-            } else {
-                song = Default::default();
+                if let Some(w) = &watch {
+                    let s = &w.session;
+                    let _ = match wish {
+                        Some(Cmd::Toggle) => s.TryTogglePlayPauseAsync().map(|_| ()),
+                        Some(Cmd::Next) => s.TrySkipNextAsync().map(|_| ()),
+                        Some(Cmd::Prev) => s.TrySkipPreviousAsync().map(|_| ()),
+                        Some(Cmd::Seek(t)) => s.TryChangePlaybackPositionAsync((t * TICKS) as i64).map(|_| ()),
+                        _ => Ok(()),
+                    };
+                    if !(news.song || again || song.0.is_empty()) && song.2.is_none() {
+                        (news.song, again) = (true, true);
+                    }
+                    if news.song {
+                        if let Ok(p) = answer(s.TryGetMediaPropertiesAsync(), &stop) {
+                            let title = p.Title().map(|t| t.to_string()).unwrap_or_default();
+                            let artist = p.Artist().map(|t| t.to_string()).unwrap_or_default();
+                            let new = p.Thumbnail().ok().and_then(|t| cover(&t, &stop));
+                            // Keep the same picture object when nothing changed, so nothing is redrawn.
+                            let keep = song.0 == title && song.1 == artist && song.2.as_deref() == new.as_ref();
+                            if !keep {
+                                again &= song.0 == title && song.1 == artist;
+                                song = (title, artist, new.map(Arc::new));
+                            }
+                        }
+                    }
+                } else {
+                    song = Default::default();
+                }
+                let now = watch.as_ref().and_then(|w| read(&w.session, &song, &all).ok()).filter(|t| !t.title.is_empty());
+                if now != last {
+                    last = now.clone();
+                    if !stop.load(Ordering::Acquire) {
+                        post((id, now));
+                    }
+                }
+                (news, wish) = match rx.recv() {
+                    Ok(Cmd::Stop) | Err(_) => break,
+                    Ok(c) => gather(c, &rx),
+                };
             }
-            let now = watch.as_ref().and_then(|w| read(&w.session, &song, &all).ok()).filter(|t| !t.title.is_empty());
-            if now != last {
-                last = now.clone();
-                post(now);
+            drop(watch);
+            drop(transports);
+            if let Ok(t) = tok_cur {
+                let _ = m.RemoveCurrentSessionChanged(t);
             }
-            (news, wish) = match rx.recv() {
-                Ok(c) => gather(c, &rx),
-                Err(_) => break,
-            };
-        }
-    });
-    tx
+            if let Ok(t) = tok_all {
+                let _ = m.RemoveSessionsChanged(t);
+            }
+        })
+        .ok();
+    Worker { id, tx, stopping, join }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stop_wakes_backoff_even_with_an_internal_sender() {
+        let (tx, rx) = channel();
+        let own = tx.clone();
+        let stopping = Arc::new(AtomicBool::new(false));
+        let stop = stopping.clone();
+        let join = std::thread::spawn(move || {
+            let _own = own;
+            assert!(!wait_retry(Duration::from_secs(300), &stop));
+            assert_eq!(rx.recv_timeout(Duration::from_secs(1)), Ok(Cmd::Stop));
+        });
+        let mut w = Worker { id: 1, tx, stopping, join: Some(join) };
+        w.stop();
+        w.stop();
+        assert!(w.stopping());
+        w.join.take().unwrap().join().unwrap();
+    }
+
     #[test]
     fn a_quiet_player_leaves_the_place_to_another() {
         let player = |app: &str, playing| Player { key: 0, app: app.into(), playing, can_play_pause: true, can_prev: true, can_next: true };

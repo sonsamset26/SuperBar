@@ -114,6 +114,8 @@ pub struct Glass {
     visible: Cell<bool>,
     pressed: Cell<bool>,
     bare: Cell<bool>,
+    wash: Cell<Option<Color>>,
+    strip_override: Cell<Option<(Color, Color, bool, bool)>>,
     lifted: Cell<(f32, f32)>,
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
@@ -194,6 +196,8 @@ impl Glass {
             visible: Cell::new(false),
             pressed: Cell::new(false),
             bare: Cell::new(false),
+            wash: Cell::new(None),
+            strip_override: Cell::new(None),
             lifted: Cell::new((0.0, 0.0)),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
@@ -218,6 +222,7 @@ impl Glass {
     }
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
+        self.strip_override.set(None);
         let c = &self.gfx.compositor;
         match &s.backdrop {
             Backdrop::Live => {
@@ -375,15 +380,47 @@ impl Glass {
     /// Have all of it drawn again for a moment. Windows keeps the blur it has until something in front of
     /// it changes, even one that was made while other glass was open.
     pub fn freshen(&self) -> Result<()> {
-        fade(&self.veil, Some(1.0), 0.0, Duration::from_millis(1500), Duration::ZERO)
-    }
-    /// Only what is in it can be seen, because it lies on glass that is there for several.
-    pub fn bare(&self, on: bool, time: Duration) -> Result<()> {
-        if self.bare.replace(on) == on {
+        if self.bare.get() || self.strip_override.get().is_some_and(|(_, _, bg, _)| !bg) {
             return Ok(());
         }
-        let parts: [Visual; 4] = [self.shadow.cast()?, self.backdrop.cast()?, self.tint.cast()?, self.rim.cast()?];
-        parts.iter().try_for_each(|v| fade(v, None, if on { 0.0 } else { 1.0 }, time, Duration::ZERO))
+        fade(&self.veil, Some(1.0), 0.0, Duration::from_millis(1500), Duration::ZERO)
+    }
+    /// Style a full-width TranslucentTB-like bar strip by reusing existing `tint`, `backdrop`, and `rim`
+    /// visuals (zero extra visuals). Passing `None` restores the normal `Palette` strip glass.
+    pub fn translucent_strip(&self, cfg: Option<(Color, Color, bool, bool)>, p: &Palette, time: Duration) -> Result<()> {
+        if self.strip_override.replace(cfg) == cfg {
+            return Ok(());
+        }
+        let c = &self.gfx.compositor;
+        let (top, bottom, show_backdrop, rim_opacity) = match cfg {
+            Some((top, bottom, show_backdrop, show_rim)) => (top, bottom, show_backdrop, if show_rim { 0.72 } else { 0.0 }),
+            None => (p.tint.0, p.tint.1, true, 1.0),
+        };
+        let tint = c.CreateLinearGradientBrush()?;
+        tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+        tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
+        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(top))?)?;
+        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(bottom))?)?;
+        self.tint.SetBrush(&tint)?;
+        fade(&self.backdrop, None, if show_backdrop { 1.0 } else { 0.0 }, time, Duration::ZERO)?;
+        fade(&self.tint, None, 1.0, time, Duration::ZERO)?;
+        fade(&self.rim, None, rim_opacity, time, Duration::ZERO)
+    }
+    /// Only what is in it can be seen, because it lies on glass that is there for several.
+    pub fn bare(&self, on: bool, wash: Option<Color>, time: Duration) -> Result<()> {
+        let changed = self.bare.replace(on) != on;
+        let wash = if on { wash } else { None };
+        let wash_changed = self.wash.replace(wash) != wash;
+        if changed || wash_changed {
+            // Reuse the refresh veil, so translucent resting islands need no additional visual or blur effect.
+            self.veil.SetBrush(&self.gfx.compositor.CreateColorBrushWithColor(ui_color(wash.unwrap_or(Color::WHITE.alpha(1.0 / 255.0))))?)?;
+            fade(&self.veil, None, if wash.is_some() { 1.0 } else { 0.0 }, Duration::ZERO, Duration::ZERO)?;
+        }
+        if changed {
+            let parts: [Visual; 4] = [self.shadow.cast()?, self.backdrop.cast()?, self.tint.cast()?, self.rim.cast()?];
+            parts.iter().try_for_each(|v| fade(v, None, if on { 0.0 } else { 1.0 }, time, Duration::ZERO))?;
+        }
+        Ok(())
     }
     /// It ends where windows begin, so it throws no shadow on them.
     pub fn flat(&self) -> Result<()> {
@@ -461,18 +498,62 @@ impl Glass {
     }
 }
 
+const SPRING_STEPS: usize = 20;
+
+/// Sample a `Spring` analytically over a finite settle duration so the final keyframe lands on `to`.
+fn spring_samples(from: f32, to: f32, velocity: f32, s: Spring) -> (f32, [f32; SPRING_STEPS]) {
+    let secs = s.settle(0.001).clamp(0.08, 1.0);
+    let mut vals = [to; SPRING_STEPS];
+    vals[0] = from;
+    for (i, slot) in vals.iter_mut().enumerate().take(SPRING_STEPS - 1).skip(1) {
+        let p = i as f32 / (SPRING_STEPS - 1) as f32;
+        *slot = s.sample(from, velocity, to, p * secs).0;
+    }
+    vals[SPRING_STEPS - 1] = to;
+    (secs, vals)
+}
+
+/// Build a finite `ScalarKeyFrameAnimation` matching `Spring` physics.
+/// On Windows 10, `CreateSpringScalarAnimation` can keep `DispatcherQueue` / DComp ticking at
+/// monitor VSync indefinitely after settling; finite sampled keyframes preserve exact spring
+/// motion while dropping idle wakeups to near zero once settled.
+pub(crate) fn spring_anim(c: &Compositor, from: Option<f32>, to: f32, velocity: f32, s: Spring, after: Duration) -> Result<ScalarKeyFrameAnimation> {
+    let a = c.CreateScalarKeyFrameAnimation()?;
+    if let Some(f) = from {
+        let (secs, vals) = spring_samples(f, to, velocity, s);
+        let linear = c.CreateLinearEasingFunction()?;
+        a.InsertKeyFrame(0.0, vals[0])?;
+        for (i, &val) in vals.iter().enumerate().skip(1) {
+            let p = i as f32 / (SPRING_STEPS - 1) as f32;
+            a.InsertKeyFrameWithEasingFunction(p, val, &linear)?;
+        }
+        a.SetDuration(span(Duration::from_secs_f32(secs)))?;
+    } else {
+        let secs = s.settle(0.002).clamp(0.10, 0.55);
+        let curve = if s.zeta < 0.95 {
+            let over = (1.0 + s.overshoot().min(0.16)).min(1.16);
+            c.CreateCubicBezierEasingFunction(Vector2 { X: 0.22, Y: over }, Vector2 { X: 0.36, Y: 1.0 })?
+        } else {
+            ease(c)?
+        };
+        a.InsertKeyFrameWithEasingFunction(1.0, to, &curve)?;
+        a.SetDuration(span(Duration::from_secs_f32(secs)))?;
+    }
+    a.SetStopBehavior(AnimationStopBehavior::SetToFinalValue)?;
+    if !after.is_zero() {
+        a.SetDelayTime(span(after))?;
+        a.SetDelayBehavior(AnimationDelayBehavior::SetInitialValueBeforeDelay)?;
+    }
+    Ok(a)
+}
+
 /// Run one number on a spring in the compositor, starting from where it is and how fast it moves.
 pub fn drive(c: &Compositor, props: &CompositionPropertySet, name: &HSTRING, a: &mut Animated, target: f32, spring: Option<Spring>, now: Instant) -> Result<()> {
     let from = a.value(now);
     let v = a.go(now, target, spring);
     match spring {
         Some(s) if !a.settled(now) => {
-            let x = c.CreateSpringScalarAnimation()?;
-            x.SetDampingRatio(s.zeta)?;
-            x.SetPeriod(span(s.period()))?;
-            x.SetInitialValue(&single(from)?)?;
-            x.SetInitialVelocity(v)?;
-            x.SetFinalValue(&single(target)?)?;
+            let x = spring_anim(c, Some(from), target, v, s, Duration::ZERO)?;
             props.StartAnimation(name, &x)
         }
         _ => {
@@ -546,23 +627,10 @@ pub fn go_at(o: &impl Interface, name: &HSTRING, from: Option<f32>, to: f32, on:
     let o: CompositionObject = o.cast()?;
     let c = o.Compositor()?;
     // A spring without a way to go would not even start, and leave everything as it is.
-    let Some(s) = on.filter(|_| from != Some(to)) else {
+    let Some(s) = on.filter(|_| from != Some(to) || speed.is_some_and(|v| v.abs() > 1e-3)) else {
         return put(&o, name, to);
     };
-    let a = c.CreateSpringScalarAnimation()?;
-    a.SetDampingRatio(s.zeta)?;
-    a.SetPeriod(span(s.period()))?;
-    a.SetFinalValue(&single(to)?)?;
-    if let Some(f) = from {
-        a.SetInitialValue(&single(f)?)?;
-    }
-    if let Some(v) = speed {
-        a.SetInitialVelocity(v)?;
-    }
-    if !after.is_zero() {
-        a.SetDelayTime(span(after))?;
-        a.SetDelayBehavior(AnimationDelayBehavior::SetInitialValueBeforeDelay)?;
-    }
+    let a = spring_anim(&c, from, to, speed.unwrap_or(0.0), s, after)?;
     o.StartAnimation(name, &a)
 }
 pub fn scale(v: &impl Interface, from: Option<f32>, to: f32, on: Option<Spring>, after: Duration) -> Result<()> {
@@ -572,4 +640,24 @@ pub fn scale(v: &impl Interface, from: Option<f32>, to: f32, on: Option<Spring>,
 /// Quick start, long soft landing.
 pub fn ease(c: &Compositor) -> Result<CubicBezierEasingFunction> {
     c.CreateCubicBezierEasingFunction(Vector2 { X: 0.16, Y: 1.0 }, Vector2 { X: 0.3, Y: 1.0 })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spring_samples_land_exactly_on_target_and_preserve_overshoot() {
+        let bouncy = Spring::new(15.0, 0.78);
+        let (secs, vals) = spring_samples(0.0, 100.0, 0.0, bouncy);
+        assert!((0.08..=1.0).contains(&secs));
+        assert_eq!(vals[0], 0.0);
+        assert_eq!(vals[SPRING_STEPS - 1], 100.0);
+        assert!(vals.iter().any(|&v| v > 100.5), "underdamped spring keeps subtle overshoot");
+
+        let calm = Spring::new(19.0, 1.0);
+        let (_, calm_vals) = spring_samples(0.0, 100.0, 0.0, calm);
+        assert_eq!(calm_vals[SPRING_STEPS - 1], 100.0);
+        assert!(calm_vals.iter().all(|&v| v <= 100.01), "critically damped spring never overshoots");
+    }
 }

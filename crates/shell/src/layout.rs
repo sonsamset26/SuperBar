@@ -11,9 +11,17 @@ use std::cmp::Ordering;
 pub const GAP: f32 = 8.0;
 /// How far panels stay from the edges of the screen at least.
 const MARGIN: f32 = 8.0;
+/// Whether the bar sits in a continuous edge-to-edge strip where floating `distance` margin is unnecessary.
+pub fn compact_strip(st: &State) -> bool {
+    st.transparent_strip() || (st.cfg.bar.backing == smooth_core::config::Backing::Always && !st.transparent_bar())
+}
 /// How deep the strip is that is kept free for the bar.
 pub fn strip(st: &State) -> f32 {
-    st.cfg.bar.distance + bar::PILL_H + 4.0
+    if compact_strip(st) {
+        bar::PILL_H + 2.0
+    } else {
+        st.cfg.bar.distance + bar::PILL_H + 1.0
+    }
 }
 
 /// Are there apps the bar of a screen has no room for?
@@ -23,7 +31,11 @@ pub fn more_apps(st: &State, sh: &Shared, mut ctx: Ctx) -> bool {
 }
 /// How far the islands move towards the edge to lie in the middle of the strip, when that is one piece of glass.
 pub fn sink(st: &State) -> f32 {
-    ((st.cfg.bar.distance - 4.0) / 2.0).round()
+    if compact_strip(st) {
+        (st.cfg.bar.distance - 1.0).max(0.0)
+    } else {
+        ((st.cfg.bar.distance - 4.0) / 2.0).round()
+    }
 }
 
 /// Whether the islands go from right to left, as the taskbar of Windows does in such a language. An upright bar stays on the
@@ -133,7 +145,8 @@ fn lay_pill(st: &State, sh: &Shared, ctx: Ctx, all: &mut Vec<(Island, Rect)>) {
 /// How far from the edge a floating panel starts. Keeps the whole row clear, even when a notification makes the pill taller.
 fn inset(st: &State, monitor: isize) -> f32 {
     let pill = if st.cfg.bar.edge.upright() { bar::PILL_H } else { bar::pill_height(st, monitor) };
-    st.cfg.bar.distance + pill + if st.cfg.bar.magnify { 16.0 } else { 10.0 }
+    let base = if compact_strip(st) { pill + 2.0 } else { st.cfg.bar.distance + pill };
+    base + if st.cfg.bar.magnify { 16.0 } else { 10.0 }
 }
 /// How tall a panel of an island can be.
 pub fn room(st: &State, ctx: Ctx) -> f32 {
@@ -214,7 +227,8 @@ pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
 pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
     let (edge, screen) = (st.cfg.bar.edge, (ctx.w, ctx.h));
     let (from, (len, deep)) = (edge.seat(screen, from), edge.turn(s));
-    let off = from.far().max(st.cfg.bar.distance + bar::PILL_H - 3.0) + gap;
+    let floor = if compact_strip(st) { bar::PILL_H } else { st.cfg.bar.distance + bar::PILL_H - 3.0 };
+    let off = from.far().max(floor) + gap;
     within(ctx, edge.place(screen, Seat { at: from.middle() - len / 2.0, len, off, deep }))
 }
 /// A menu at a point: beside the pointer, where one reads on, or next to the bar, never off the screen.
@@ -742,8 +756,28 @@ mod tests {
                 let pill = seat(v.iter().find(|i| i.0 == Island::Pill).unwrap().1);
                 let last = edge.turn((ctx.w, ctx.h)).0 - seat(v[v.len() - 1].1).end();
                 assert_eq!((pill.off, seat(v[0].1).at, last), (distance, distance, distance), "{edge:?}");
-                assert_eq!(strip(&st) - pill.far(), 4.0, "the windows end just above it");
+                assert_eq!(strip(&st) - pill.far(), 1.0, "the windows end just above it");
             }
         }
+    }
+    #[test]
+    fn continuous_strip_is_slim_and_centers_islands() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        st.cfg.bar.transparent_islands = true;
+        st.cfg.bar.transparent_style = smooth_core::config::TransparentStyle::Strip;
+        st.cfg.bar.distance = 8.0;
+        assert!(compact_strip(&st));
+        assert_eq!(strip(&st), bar::PILL_H + 2.0);
+        assert_eq!(sink(&st), 7.0);
+        let v = islands(&st, &sh, &mut ctx, None);
+        let pill = v.iter().find(|i| i.0 == Island::Pill).unwrap().1;
+        let apps = v.iter().find(|i| i.0 == Island::Apps).unwrap().1;
+        let pill_off = Edge::Bottom.seat((ctx.w, ctx.h), pill).off - sink(&st);
+        let apps_off = Edge::Bottom.seat((ctx.w, ctx.h), apps).off - sink(&st);
+        assert_eq!(pill_off, 1.0);
+        assert_eq!(apps_off, 4.0);
+        assert!(pill_off + bar::PILL_H < strip(&st));
+        assert!(apps_off + bar::H < strip(&st));
     }
 }

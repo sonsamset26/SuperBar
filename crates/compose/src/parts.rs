@@ -1,7 +1,7 @@
 //! Small things that move on top of painted content. The compositor runs all of them; once
 //! started they cost the program nothing. Sizes are physical pixels.
 use crate::gfx::{Gfx, Layer};
-use crate::glass::{fade, go, put, single, span, ui_color};
+use crate::glass::{fade, go, go_at, put, span, ui_color};
 use crate::painter::TextStyle;
 use smooth_motion::Spring;
 use smooth_shapes::color::Color;
@@ -37,14 +37,8 @@ pub fn glide(v: &impl Interface, x: f32, y: f32, on: Option<Spring>) -> Result<(
 }
 
 /// Let a visual go on up or down as fast as it was pushed, in pixels per second.
-pub fn push(v: &impl Interface, y: f32, speed: f32, s: Spring) -> Result<()> {
-    let v: CompositionObject = v.cast()?;
-    let a = v.Compositor()?.CreateSpringScalarAnimation()?;
-    a.SetDampingRatio(s.zeta)?;
-    a.SetPeriod(span(s.period()))?;
-    a.SetInitialVelocity(speed)?;
-    a.SetFinalValue(&single(y)?)?;
-    v.StartAnimation(h!("Offset.Y"), &a)
+pub fn push(v: &impl Interface, from: f32, y: f32, speed: f32, s: Spring) -> Result<()> {
+    go_at(v, h!("Offset.Y"), Some(from), y, Some(s), Duration::ZERO, Some(speed))
 }
 
 /// A rounded outline or highlight that glides from place to place.
@@ -147,6 +141,10 @@ pub struct Wave {
     pub visual: ShapeVisual,
     props: CompositionPropertySet,
     shapes: Vec<CompositionSpriteShape>,
+    linear: LinearEasingFunction,
+    anims: [ScalarKeyFrameAnimation; 5],
+    last: std::cell::Cell<[f32; 5]>,
+    last_dur: std::cell::Cell<Duration>,
 }
 const BAR: [&HSTRING; 5] = [h!("a"), h!("b"), h!("c"), h!("d"), h!("e")];
 
@@ -175,7 +173,16 @@ impl Wave {
             visual.Shapes()?.Append(&s)?;
             shapes.push(s);
         }
-        let w = Wave { visual, props, shapes };
+        let linear = c.CreateLinearEasingFunction()?;
+        let init_dur = Duration::from_millis(65);
+        let mut anims_vec = Vec::with_capacity(5);
+        for _ in 0..5 {
+            let a = c.CreateScalarKeyFrameAnimation()?;
+            a.SetDuration(span(init_dur))?;
+            anims_vec.push(a);
+        }
+        let anims: [ScalarKeyFrameAnimation; 5] = anims_vec.try_into().unwrap();
+        let w = Wave { visual, props, shapes, linear, anims, last: std::cell::Cell::new([0.0; 5]), last_dur: std::cell::Cell::new(init_dur) };
         w.color(gfx, col)?;
         Ok(w)
     }
@@ -184,13 +191,32 @@ impl Wave {
         self.shapes.iter().try_for_each(|s| s.SetFillBrush(&b))
     }
     /// Loudness of each bar, 0–1; it is reached in `time`.
+    /// Reuses pre-allocated Composition animation/easing objects and skips negligible deltas.
     pub fn set(&self, levels: &[f32; 5], time: Duration) -> Result<()> {
-        let c = self.props.Compositor()?;
-        for (n, v) in BAR.iter().zip(levels) {
-            let a = c.CreateScalarKeyFrameAnimation()?;
-            a.InsertKeyFrameWithEasingFunction(1.0, v.clamp(0.0, 1.0), &c.CreateLinearEasingFunction()?)?;
-            a.SetDuration(span(time))?;
-            self.props.StartAnimation(n, &a)?;
+        let mut prev = self.last.get();
+        let dur_changed = self.last_dur.get() != time;
+        if dur_changed {
+            let d = span(time);
+            for a in &self.anims {
+                a.SetDuration(d)?;
+            }
+            self.last_dur.set(time);
+        }
+        let mut any = false;
+        for (i, (n, &raw)) in BAR.iter().zip(levels).enumerate() {
+            let v = raw.clamp(0.0, 1.0);
+            let unchanged = (v - prev[i]).abs() < 0.015 && !(v == 0.0 && prev[i] != 0.0);
+            if unchanged {
+                continue;
+            }
+            prev[i] = v;
+            any = true;
+            let a = &self.anims[i];
+            a.InsertKeyFrameWithEasingFunction(1.0, v, &self.linear)?;
+            self.props.StartAnimation(n, a)?;
+        }
+        if any {
+            self.last.set(prev);
         }
         Ok(())
     }

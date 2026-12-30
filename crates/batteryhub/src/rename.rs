@@ -21,7 +21,6 @@ use crate::i18n::{tr, trf};
 use crate::settings::{self, NAME_MAX};
 
 const CLASS: PCWSTR = w!("BatteryHub.Rename");
-const SETTINGS_KEY: &str = crate::install::TASKBAR.settings_key;
 const ID_EDIT: i32 = 100;
 const ID_SAVE: u32 = 1;
 const ID_CANCEL: u32 = 2;
@@ -37,9 +36,7 @@ pub fn names_changed_message() -> u32 {
 /// Starts the dialog for `s` (one at a time: an open one comes to the front).
 pub fn open(s: &DeviceStatus, reported: &str) {
     unsafe {
-        if let Ok(h) = FindWindowW(CLASS, None)
-            && !h.0.is_null()
-        {
+        if let Some(h) = crate::dashboard::matching_window(CLASS, PCWSTR::null()) {
             let mut pid = 0u32;
             GetWindowThreadProcessId(h, Some(&mut pid));
             let _ = AllowSetForegroundWindow(pid);
@@ -156,9 +153,10 @@ impl Dlg {
     fn save(&self, name: Option<&str>) {
         // Typing the device's own name back is the same as resetting.
         let name = name.and_then(settings::clean_name).filter(|n| *n != self.reported);
-        settings::set_name(SETTINGS_KEY, &self.status.key, name.as_deref());
+        settings::set_name(crate::util::settings_key(), &self.status.key, name.as_deref());
         unsafe {
-            if let Ok(main) = FindWindowW(w!("BatteryHub.Taskbar.Main"), None) {
+            let main = crate::dashboard::taskbar_window();
+            if let Some(main) = main {
                 let _ = PostMessageW(Some(main), names_changed_message(), WPARAM(0), LPARAM(0));
             }
             let _ = DestroyWindow(self.hwnd);

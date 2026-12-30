@@ -1,6 +1,6 @@
 //! What makes the bar feel alive: coming out from under the pointer, icons that give way and hop,
 //! light spreading from a click. All of it runs in the compositor. Sizes are physical pixels.
-use crate::glass::{fade, fade_late, go, go_at, scale, single, span, ui_color, Glass};
+use crate::glass::{fade, fade_late, go, go_at, scale, span, ui_color, Glass};
 use crate::{Bitmap, Gfx, Painter};
 use smooth_motion::Spring;
 use smooth_shapes::color::Color;
@@ -87,12 +87,7 @@ pub fn hop(v: &Visual, to: (f32, f32), time: Duration) -> Result<()> {
 pub fn dip(v: &Visual, to: (f32, f32), on: Option<Spring>) -> Result<()> {
     let Some(s) = on else { return Ok(()) };
     let (way, down) = if to.0 != 0.0 { (h!("Offset.X"), to.0) } else { (h!("Offset.Y"), to.1) };
-    let a = v.Compositor()?.CreateSpringScalarAnimation()?;
-    a.SetDampingRatio(s.zeta)?;
-    a.SetPeriod(span(s.period()))?;
-    a.SetFinalValue(&single(0.0)?)?;
-    a.SetInitialVelocity(down * s.omega * 1.7)?;
-    v.StartAnimation(way, &a)?;
+    go_at(v, way, Some(0.0), 0.0, Some(s), Duration::ZERO, Some(down * s.omega * 1.7))?;
     scale(v, None, 1.0, on, Duration::ZERO)
 }
 

@@ -54,6 +54,7 @@ pub struct Shared {
     old_icons: bool,
     formats: RefCell<HashMap<Key, IDWriteTextFormat>>,
     family: RefCell<(HSTRING, HSTRING)>,
+    font_scale: Cell<f32>,
     /// The language of the texts. It decides which typeface stands in for signs that the chosen one does not have.
     locale: RefCell<HSTRING>,
     /// The first of the ten digits that numbers are shown with.
@@ -84,6 +85,7 @@ impl Shared {
                 cut: Default::default(),
                 formats: Default::default(),
                 family: RefCell::new(("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into())),
+                font_scale: Cell::new(1.0),
                 locale: Default::default(),
                 zero: Cell::new('0'),
                 round: factory.cast::<ID2D1Factory>()?.CreateStrokeStyle(&cap, None)?,
@@ -98,6 +100,15 @@ impl Shared {
         *self.family.borrow_mut() = if sys { ("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into()) } else { (name.into(), name.into()) };
         self.formats.borrow_mut().clear();
         self.widths.borrow_mut().clear();
+    }
+    /// Scale text sizes (in per cent) without changing icon glyphs.
+    pub fn set_font_scale(&self, percent: f32) {
+        let scale = if percent.is_finite() { (percent / 100.0).clamp(0.5, 2.0) } else { 1.0 };
+        if (self.font_scale.get() - scale).abs() > f32::EPSILON {
+            self.font_scale.set(scale);
+            self.formats.borrow_mut().clear();
+            self.widths.borrow_mut().clear();
+        }
     }
     /// Texts that were drawn since the last call and had to be cut. Nothing is collected before the first one.
     pub fn cut(&self) -> Vec<String> {
@@ -150,6 +161,7 @@ impl Shared {
         }
     }
     fn format(&self, size: f32, weight: u16, align: Align, wrap: bool, icon: bool, rtl: bool) -> Result<IDWriteTextFormat> {
+        let size = if icon { size } else { size * self.font_scale.get() };
         let key = ((size * 100.0) as u32, weight, align, wrap, icon, rtl);
         if let Some(f) = self.formats.borrow().get(&key) {
             return Ok(f.clone());

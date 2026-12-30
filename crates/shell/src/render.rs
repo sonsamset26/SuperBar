@@ -42,6 +42,7 @@ pub fn run(args: &[String]) -> Result<()> {
         let val = |f: &str| args.iter().find_map(|a| a.strip_prefix(f)?.strip_prefix('='));
         smooth_core::i18n::set_language(args.iter().find(|a| smooth_core::i18n::find(a).is_some()).map_or("en", |a| a.as_str()));
         let gfx = Gfx::new()?;
+        let _gpu_guard = crate::ui::GpuCacheGuard;
         // `digits=٠` for the ones that the region of Windows would ask for.
         gfx.shared.set_locale(smooth_core::i18n::tag(), val("digits").and_then(|d| d.chars().next()).unwrap_or(smooth_core::i18n::zero()));
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
@@ -72,6 +73,7 @@ pub fn run(args: &[String]) -> Result<()> {
             st.keyboard = Default::default();
         }
         gfx.shared.set_family(&st.cfg.look.font);
+        gfx.shared.set_font_scale(st.cfg.look.font_size);
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "menu-fonts" {
             st.fonts = gfx.shared.families();
@@ -894,11 +896,21 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
         }
         match list.first() {
             None => {
-                let whole = st.cfg.bar.backing == Backing::Always;
+                let whole = (st.cfg.bar.backing == Backing::Always && !st.transparent_bar()) || st.transparent_strip();
                 if whole {
                     let r = edge.place((w, h), Seat { at: -4.0, len: edge.turn((w, h)).0 + 8.0, off: -4.0, deep: layout::strip(st) + 4.0 });
-                    p.fill_gradient(r, 0.0, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
-                    p.stroke(r, 0.0, 1.0, st.pal.rim.0);
+                    if st.transparent_strip() {
+                        let a = st.strip_tint_alpha(false);
+                        let top = st.pal.solid.alpha((a * 0.80).clamp(0.0, 0.92));
+                        let bot = st.pal.solid.alpha(a.clamp(0.0, 0.95));
+                        p.fill_gradient(r, 0.0, &[(0.0, top), (1.0, bot)], false);
+                        if (a >= 0.20 || st.transparent_blur()) && st.cfg.look.border != smooth_core::config::Border::Off {
+                            p.stroke(r, 0.0, 1.0, st.pal.rim.0.alpha(st.pal.rim.0.a * 0.72));
+                        }
+                    } else {
+                        p.fill_gradient(r, 0.0, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
+                        p.stroke(r, 0.0, 1.0, st.pal.rim.0);
+                    }
                 }
                 // The picture only shows the part of the screen at that edge.
                 let cut = match edge {
@@ -909,8 +921,10 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
                 let sunk = edge.inward(if whole { -layout::sink(st) } else { 0.0 });
                 for (i, r) in &all {
                     let (r, what) = (r.offset(cut.0 + sunk.0, cut.1 + sunk.1), What::Island(*i));
-                    if !whole || edge.turn((r.w, r.h)).1 > views::bar::PILL_H {
+                    if !(whole || st.transparent_bar()) || edge.turn((r.w, r.h)).1 > views::bar::PILL_H {
                         glass(p, st, r, views::radius(st, &what, (r.w, r.h)));
+                    } else if st.transparent_bar() && !st.transparent_strip() && st.cfg.bar.transparent_tint > 0.0 {
+                        p.fill(r, views::radius(st, &what, (r.w, r.h)), st.pal.solid.alpha(st.cfg.bar.transparent_tint));
                     }
                     view(p, st, ctx, &what, r, 0.0);
                 }
@@ -1195,8 +1209,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
             st.screen.add(day.add(-d), a, 900 * (5 - i as i64) + d * 700);
         }
     }
-    st.recent = vec![("notepad.exe".into(), r"C:\Windows\notepad.exe".into()), ("win.ini".into(), r"C:\Windows\win.ini".into())];
-    st.wallpapers = os::wallpaper::choices(12);
+    st.start_history.recent = ids.iter().take(4).cloned().collect();
+    st.start_history.added = ids.iter().skip(4).take(2).map(|id| (id.clone(), utc)).collect();
     st.towns = vec![];
     st
 }

@@ -198,6 +198,7 @@ pub enum Slide {
     Tint,
     Shadows,
     Corners,
+    FontSize,
     IconSize,
     Growth,
     Recent,
@@ -243,6 +244,8 @@ pub enum Act {
     Open(What),
     Toggle(What),
     Close,
+    MinimizeSettings,
+    CloseSettings,
     App(String),
     /// Go to that second of the song.
     Seek(f64),
@@ -283,7 +286,16 @@ pub enum Act {
     EndProgram(os::stats::Process),
     Window(isize),
     BatteryHubRefresh,
-    BatteryHubOpen(usize),
+    BatteryHubOpen(String),
+    BoostScan,
+    BoostClean,
+    BoostReset,
+    CleanTemps,
+    ChooseStaticWallpaper,
+    ChooseLiveWallpaper,
+    ToggleLiveWallpaper,
+    PauseLiveWallpaper,
+    RestartLiveWallpaper,
     ShowDesktop,
     /// Go to that virtual desktop, or look at the windows of all of them when it is on show already.
     Desktop(usize),
@@ -375,7 +387,6 @@ pub enum Act {
     Plan(u128),
     Tray(usize),
     TrayMenu(usize),
-    Wallpaper(String),
     ScreenDay(i64),
     RunDialog,
     /// As administrator?
@@ -601,8 +612,57 @@ impl TrayDrag {
     }
 }
 
+/// Runtime-only background policy; does not alter saved preferences.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BackgroundPolicy {
+    pub media: bool,
+    pub battery_visible: bool,
+    pub ai: bool,
+}
+impl BackgroundPolicy {
+    pub fn for_config(cfg: &Config, visible: bool) -> Self {
+        Self { media: cfg.wants_media(), battery_visible: visible, ai: cfg.wants_ai_background() }
+    }
+}
+
+/// Only app IDs, not filenames or window titles.
+#[derive(Default, Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct StartHistory {
+    known: std::collections::BTreeSet<String>,
+    pub recent: Vec<String>,
+    pub added: Vec<(String, i64)>,
+}
+impl StartHistory {
+    pub fn used(&mut self, id: &str) -> bool {
+        if self.recent.first().is_some_and(|a| a == id) {
+            return false;
+        }
+        self.recent.retain(|a| a != id);
+        self.recent.insert(0, id.into());
+        self.recent.truncate(24);
+        true
+    }
+    pub fn update(&mut self, apps: &[os::apps::App], now: i64) -> bool {
+        if apps.is_empty() {
+            return false;
+        }
+        let known: std::collections::BTreeSet<_> = apps.iter().map(|a| a.id.clone()).collect();
+        let before = self.clone();
+        self.added.retain(|(id, at)| known.contains(id) && now.saturating_sub(*at) <= 14 * 86400);
+        if !self.known.is_empty() {
+            let new: Vec<_> = known.difference(&self.known).map(|id| (id.clone(), now)).collect();
+            self.added.splice(0..0, new);
+            self.added.truncate(24);
+        }
+        self.recent.retain(|id| known.contains(id));
+        self.known = known;
+        *self != before
+    }
+}
+
 pub struct State {
     pub cfg: Config,
+    pub start_history: StartHistory,
     pub look: os::util::SystemLook,
     /// The language is read from right to left, and so everything is laid out.
     pub rtl: bool,
@@ -724,6 +784,7 @@ pub struct State {
     pub tray: Vec<os::tray::Icon>,
     pub tray_drag: Option<TrayDrag>,
     pub batteryhub: crate::batteryhub::Snapshot,
+    pub boost: crate::boost::BoostState,
 
     pub weather: Option<Weather>,
     /// The day whose hours the weather shows.
@@ -743,7 +804,8 @@ pub struct State {
     pub desktops: std::collections::HashMap<isize, Rc<Bitmap>>,
     /// The virtual desktops, known while the bar has something to do with them.
     pub desks: os::desks::Desks,
-    pub wallpapers: Vec<String>,
+    pub live_wallpaper_paused: bool,
+    pub live_wallpaper_game_paused: bool,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
 
@@ -843,12 +905,40 @@ pub struct NoteRow {
     pub open: bool,
 }
 impl State {
+    pub fn transparent_bar(&self) -> bool {
+        self.cfg.bar.transparent_islands && self.contrast.is_none()
+    }
+
+    pub fn transparent_strip(&self) -> bool {
+        self.transparent_bar() && self.cfg.bar.transparent_style != smooth_core::config::TransparentStyle::Islands
+    }
+
+    pub fn transparent_blur(&self) -> bool {
+        self.transparent_bar() && self.cfg.bar.transparent_style == smooth_core::config::TransparentStyle::BlurStrip
+    }
+
+    /// Effective strip tint alpha: honors user's chosen level on the desktop, and ensures legibility
+    /// against maximized window edges (TranslucentTB maximized-state behavior) when set very low.
+    pub fn strip_tint_alpha(&self, filled: bool) -> f32 {
+        let base = self.cfg.bar.transparent_tint.clamp(0.0, 0.80);
+        if filled && base < 0.50 {
+            0.55
+        } else {
+            base
+        }
+    }
+
+    pub fn background_policy(&self, visible: bool) -> BackgroundPolicy {
+        BackgroundPolicy::for_config(&self.cfg, visible)
+    }
+
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
         State {
             pal: Palette::new(true, accent, cfg.look.tint),
             cfg,
+            start_history: StartHistory::default(),
             look,
             rtl: false,
             week: 0,
@@ -928,6 +1018,7 @@ impl State {
             tray: vec![],
             tray_drag: None,
             batteryhub: Default::default(),
+            boost: Default::default(),
             weather: None,
             forecast: 0,
             towns: vec![],
@@ -943,7 +1034,8 @@ impl State {
             update: Update::default(),
             desktops: Default::default(),
             desks: Default::default(),
-            wallpapers: vec![],
+            live_wallpaper_paused: false,
+            live_wallpaper_game_paused: false,
             recent: vec![],
             timer: None,
             tab: Tab::Stash,
@@ -1086,6 +1178,10 @@ impl State {
     }
     pub fn draft(&self, f: Field) -> &str {
         self.drafts.get(&f).map_or("", |t| t.text.as_str())
+    }
+    /// Committed text plus any active IME preedit (e.g. Vietnamese Telex before space/commit).
+    pub fn draft_shown(&self, f: Field) -> String {
+        self.drafts.get(&f).map(TextBox::display_text).unwrap_or_default()
     }
     /// Which of the listed clips to begin with: the one copied last. Those kept for good stand above
     /// it. In a search the best is always the first.
@@ -1882,5 +1978,63 @@ pub mod tests {
         st.now = d.at(23 * 60 + 30);
         st.own = vec![own("Birthday", d.add(1).at(0))];
         assert_eq!(st.next_event(), None);
+    }
+}
+
+#[cfg(test)]
+mod start_history_tests {
+    use super::*;
+    #[test]
+    fn explicit_transparency_works_without_system_effects_but_respects_high_contrast() {
+        use smooth_core::config::TransparentStyle;
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: false, animations: true, h24: true, language: "en", accent: None });
+        assert!(!st.transparent_bar());
+        assert!(!st.transparent_strip());
+        st.cfg.bar.transparent_islands = true;
+        assert!(st.transparent_bar());
+        assert!(st.transparent_strip());
+        assert!(!st.transparent_blur());
+        st.cfg.bar.transparent_tint = 0.0;
+        assert_eq!(st.strip_tint_alpha(false), 0.0);
+        assert_eq!(st.strip_tint_alpha(true), 0.55);
+        st.cfg.bar.transparent_tint = 0.65;
+        assert_eq!(st.strip_tint_alpha(true), 0.65);
+        st.cfg.bar.transparent_style = TransparentStyle::BlurStrip;
+        assert!(st.transparent_strip() && st.transparent_blur());
+        st.cfg.bar.transparent_style = TransparentStyle::Islands;
+        assert!(st.transparent_bar() && !st.transparent_strip() && !st.transparent_blur());
+        st.contrast = Some(Contrast { window: Color::WHITE, text: Color::WHITE, highlight: Color::WHITE, highlight_text: Color::WHITE, link: Color::WHITE });
+        assert!(!st.transparent_bar());
+        assert!(!st.transparent_strip());
+    }
+    #[test]
+    fn app_history_tracks_only_new_catalog_entries_and_mru() {
+        let app = |id: &str| os::apps::App { id: id.into(), ..Default::default() };
+        let mut h = StartHistory::default();
+        assert!(h.update(&[app("a"), app("b")], 10));
+        assert!(h.added.is_empty());
+        assert!(h.used("a"));
+        assert!(h.used("b"));
+        assert!(h.used("a"));
+        assert_eq!(h.recent, ["a", "b"]);
+        assert!(!h.used("a"));
+        assert!(h.update(&[app("a"), app("b"), app("c")], 20));
+        assert_eq!(h.added, [("c".into(), 20)]);
+        assert!(!h.update(&[], 30));
+        assert!(h.update(&[app("a"), app("c")], 14 * 86400 + 21));
+        assert!(h.added.is_empty());
+        assert_eq!(h.recent, ["a"]);
+        let saved = serde_json::to_string(&h).unwrap();
+        assert_eq!(serde_json::from_str::<StartHistory>(&saved).unwrap(), h);
+    }
+    #[test]
+    fn normal_background_policy_keeps_configured_services() {
+        let mut cfg = Config::default();
+        assert!(BackgroundPolicy::for_config(&cfg, true).media);
+        cfg.pill.music = false;
+        cfg.home.media = false;
+        cfg.bar.previews = smooth_core::config::Previews::Never;
+        assert!(!BackgroundPolicy::for_config(&cfg, false).media);
+        assert!(!BackgroundPolicy::for_config(&cfg, false).battery_visible);
     }
 }

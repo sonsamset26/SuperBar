@@ -361,7 +361,7 @@ impl Body {
         let spring = Spring::new(speed / (to - was), 1.0);
         (self.scroll, self.pushed) = (to, Some((Instant::now(), was, speed, spring)));
         self.paint(cx, w, false)?;
-        push(&self.scroller, -(to * cx.scale).round(), -speed * cx.scale, spring)?;
+        push(&self.scroller, -(was * cx.scale).round(), -(to * cx.scale).round(), -speed * cx.scale, spring)?;
         self.mark(cx.scale, Some(spring))?;
         self.glimpse(cx)
     }

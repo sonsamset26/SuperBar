@@ -6,7 +6,7 @@ use smooth_compose::Align;
 use smooth_core::agents::{Maker, Phase};
 use smooth_core::bluetooth::{rings, DeviceKind};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Ai, AtRest, Bar, Count, DateShows, Desks, Detail, DiskShows, Edge, GpuShows, Island, Marks, Meters, Percentage, Several, Showing, StartButton, Status, Symbol};
+use smooth_core::config::{Ai, AtRest, Bar, Count, DateShows, Desks, Detail, DiskShows, Edge, GpuShows, Island, Marks, Meters, Percentage, Showing, StartButton, Status, Symbol};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{comma, pair, plural, span, tr};
@@ -91,7 +91,7 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
         let sh = self.sh;
         self.add(w, |ui, r| {
             // Each in the middle of the island, two sizes next to each other could be a pixel apart. What is bigger stands alone.
-            let up = if size < 14.0 { sh.baseline(s, size, weight) - sh.baseline("0", 13.0, 400) } else { 0.0 };
+            let up = if size < 14.5 { sh.baseline(s, size, weight) - sh.baseline("0", 14.0, 400) } else { 0.0 };
             ui.text(s, r.offset(0.0, -up), size, weight, col)
         });
     }
@@ -348,9 +348,9 @@ fn sign(ui: &Ui, glyph: char, r: Rect, size: f32, col: Color) {
 }
 fn gauge(f: &mut Flow, v: f32, glyph: char) {
     let c = f.c;
-    f.add(24.0, |ui, r| {
-        ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, v, load_color(&c, v), c.track);
-        sign(ui, glyph, r, 10.0, c.dim);
+    f.add(26.0, |ui, r| {
+        ui.p.ring(r.cx(), r.cy(), 12.0, 2.5, v, load_color(&c, v), c.track);
+        sign(ui, glyph, r, 11.0, c.dim);
     });
 }
 /// The last `n` loads.
@@ -615,12 +615,12 @@ fn desks(f: &mut Flow, st: &State) {
 fn short(f: &mut Flow, form: Meters, glyph: char, v: f32, says: &str, like: &str) {
     let c = f.c;
     if form == Meters::Number {
-        let w = f.wide(says, 13.0, 600).max(f.wide(like, 13.0, 600)).ceil() + 1.0;
-        return f.add(w, |ui, r| ui.center(says, r, 13.0, 600, if v > 0.8 { load_color(&c, v) } else { c.text }));
+        let w = f.wide(says, 14.0, 600).max(f.wide(like, 14.0, 600)).ceil() + 1.0;
+        return f.add(w, |ui, r| ui.center(says, r, 14.0, 600, if v > 0.8 { load_color(&c, v) } else { c.text }));
     }
     gauge(f, v, glyph);
     f.step(6.0);
-    f.sized(says, like, 13.0, 600, c.text);
+    f.sized(says, like, 14.0, 600, c.text);
 }
 /// How much of some memory is taken.
 fn filled(f: &mut Flow, form: Meters, glyph: char, used: u64, total: u64) {
@@ -630,11 +630,11 @@ fn filled(f: &mut Flow, form: Meters, glyph: char, used: u64, total: u64) {
     }
     gauge(f, v, glyph);
     f.gap(8.0);
-    f.sized(&percent(v), &percent(1.0), 13.0, 600, c.text);
+    f.sized(&percent(v), &percent(1.0), 14.0, 600, c.text);
     f.gap(6.0);
     // As wide as with a digit after the point, which is not always there.
     const GB: u64 = 1 << 30;
-    f.sized(&bytes(used), &bytes(total / GB * GB + GB * 4 / 5), 12.5, 400, c.dim);
+    f.sized(&bytes(used), &bytes(total / GB * GB + GB * 4 / 5), 13.0, 400, c.dim);
 }
 /// How hard something works, now and lately. `None`: nobody knows.
 fn busy(f: &mut Flow, form: Meters, glyph: char, load: Option<f32>, lately: &std::collections::VecDeque<f32>) {
@@ -642,9 +642,9 @@ fn busy(f: &mut Flow, form: Meters, glyph: char, load: Option<f32>, lately: &std
     if form != Meters::Full {
         return short(f, form, glyph, load.unwrap_or(0.0), &says, &percent(1.0));
     }
-    f.add(17.0, |ui, r| sign(ui, glyph, r, 15.0, c.dim));
+    f.add(18.0, |ui, r| sign(ui, glyph, r, 16.0, c.dim));
     f.gap(7.0);
-    f.sized(&says, &percent(1.0), 13.0, 600, c.text);
+    f.sized(&says, &percent(1.0), 14.0, 600, c.text);
     f.gap(8.0);
     f.add(52.0, |ui, r| curve(ui, rect(r.x, 11.0, r.w, r.h - 22.0), lately, 30, 1.6));
 }
@@ -658,7 +658,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::Desktops => return desks(f, st),
-        Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
+        Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 19.0, c.text)),
         Island::Status => {
             f.gap(6.0);
             let chunk = |f: &mut Flow, label: &str, detail: String, tip: Option<String>, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
@@ -678,29 +678,29 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             };
             if let Some(w) = st.weather.as_ref().filter(|_| st.cfg.status.shows(Symbol::Weather)) {
                 chunk(f, tr("Weather"), degrees(st, w.temp), None, Act::Toggle(What::Weather), &mut |f| {
-                    f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
+                    f.text(sky_glyph(w.sky, w.day), 15.0, 400, c.text);
                     f.step(5.0);
-                    f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+                    f.text(&degrees(st, w.temp), 14.0, 600, c.text);
                 });
             }
             if let Some(l) = st.keyboard.layout() {
                 chunk(f, tr("Keyboard language"), l.name.clone(), Some(l.name.clone()), Act::Open(What::Menu(Menu::Keyboard)), &mut |f| {
                     // As wide as the widest of them, so that the clock stays where it is.
-                    let widest = st.keyboard.layouts.iter().map(|l| l.short.as_str()).max_by(|a, b| f.wide(a, 12.5, 600).total_cmp(&f.wide(b, 12.5, 600)));
-                    f.sized(st.keyboard.sign.unwrap_or(&l.short), widest.unwrap_or(""), 12.5, 600, c.dim);
+                    let widest = st.keyboard.layouts.iter().map(|l| l.short.as_str()).max_by(|a, b| f.wide(a, 14.0, 600).total_cmp(&f.wide(b, 14.0, 600)));
+                    f.sized(st.keyboard.sign.unwrap_or(&l.short), widest.unwrap_or(""), 14.0, 600, c.dim);
                 });
             }
-            if !st.batteryhub.devices.is_empty() {
+            if st.cfg.status.batteryhub && !st.batteryhub.devices.is_empty() {
                 for d in &st.batteryhub.devices {
                     let glyph = bh_glyph(d.kind);
                     let col = bh_color(d, &c);
                     let short = d.short_label();
                     let tip = d.tooltip();
                     chunk(f, &d.name, tip.clone(), Some(tip), Act::Toggle(What::BatteryHub), &mut |f| {
-                        f.icon(glyph, 14.5, col);
+                        f.icon(glyph, 16.0, col);
                         if d.charging {
                             f.step(2.0);
-                            f.icon(g::BOLT, 11.0, col);
+                            f.icon(g::BOLT, 12.0, col);
                         }
                         f.step(3.5);
                         let num_col = if d.asleep {
@@ -710,11 +710,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                         } else {
                             c.text
                         };
-                        f.text(&short, if f.down { 11.0 } else { 12.5 }, 600, num_col);
+                        f.text(&short, if f.down { 11.5 } else { 14.0 }, 600, num_col);
                     });
                 }
             }
-            let rings = if st.batteryhub.devices.is_empty() && st.cfg.status.devices { rings(&st.net.devices) } else { vec![] };
+            let rings = if (!st.cfg.status.batteryhub || st.batteryhub.devices.is_empty()) && st.cfg.status.devices { rings(&st.net.devices) } else { vec![] };
             if !rings.is_empty() {
                 let words: Vec<_> = rings.iter().map(|(d, v)| format!("{} {}", d.name, smooth_core::i18n::percent(*v))).collect();
                 chunk(f, "Bluetooth", words.join(comma()), Some(words.join(" · ")), Act::Toggle(What::Quick(Quick::Bluetooth)), &mut |f| {
@@ -737,14 +737,14 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                             f.gap(if matches!(shown[n - 1], Symbol::Microphone | Symbol::Camera) { 7.0 } else { 8.0 });
                         }
                         match (s, &st.battery) {
-                            (Symbol::Microphone, _) => f.icon(g::MIC, 13.0, c.warn),
-                            (Symbol::Camera, _) => f.icon(g::CAMERA, 13.0, c.good),
+                            (Symbol::Microphone, _) => f.icon(g::MIC, 14.0, c.warn),
+                            (Symbol::Camera, _) => f.icon(g::CAMERA, 14.0, c.good),
                             // Wi-Fi can stay on in airplane mode, and then nothing else would tell.
-                            (Symbol::Network, _) if st.net.flight => f.icon(g::AIRPLANE, 15.0, c.text),
-                            (Symbol::Network, _) => f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim }),
-                            (Symbol::Sound, _) => f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text }),
+                            (Symbol::Network, _) if st.net.flight => f.icon(g::AIRPLANE, 16.5, c.text),
+                            (Symbol::Network, _) => f.icon(net_glyph(st), 16.5, if st.net.online { c.text } else { c.dim }),
+                            (Symbol::Sound, _) => f.icon(volume_glyph(st), 16.5, if st.sound.muted { c.dim } else { c.text }),
                             (Symbol::Battery, Some(b)) => {
-                                f.icon(battery_glyph(b), 17.0, battery_color(b, &c, c.text));
+                                f.icon(battery_glyph(b), 18.5, battery_color(b, &c, c.text));
                                 let low = b.percent <= Status::LOW && !b.plugged;
                                 let number = match st.cfg.status.battery_percent {
                                     Percentage::Always => true,
@@ -753,7 +753,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                                 };
                                 if number {
                                     f.step(3.0);
-                                    f.sized(&smooth_core::i18n::percent(b.percent), &percent(1.0), if f.down { 11.0 } else { 12.5 }, 400, c.dim);
+                                    f.sized(&smooth_core::i18n::percent(b.percent), &percent(1.0), if f.down { 11.5 } else { 13.5 }, 400, c.dim);
                                 }
                             }
                             _ => {}
@@ -774,26 +774,26 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                         return lines(f, if clock { &time } else { "" }, &date);
                     }
                     if !clock {
-                        return f.text(&date, 13.0, 400, c.dim);
+                        return f.text(&date, 13.5, 400, c.dim);
                     }
                     if st.cfg.status.two_lines && !date.is_empty() {
-                        let w = f.wide(&date, 11.0, 400).max(f.wide(&time, 12.5, 600)).max(f.wide(&like, 12.5, 600)).ceil() + 1.0;
+                        let w = f.wide(&date, 12.0, 400).max(f.wide(&time, 14.0, 600)).max(f.wide(&like, 14.0, 600)).ceil() + 1.0;
                         return f.add(w, |ui, r| {
-                            ui.center(&time, rect(r.x, r.cy() - 16.0, r.w, 17.0), 12.5, 600, c.text);
-                            ui.center(&date, rect(r.x, r.cy() + 1.0, r.w, 14.0), 11.0, 400, c.dim);
+                            ui.center(&time, rect(r.x, r.cy() - 18.0, r.w, 19.0), 14.0, 600, c.text);
+                            ui.center(&date, rect(r.x, r.cy() + 1.0, r.w, 16.0), 12.0, 400, c.dim);
                         });
                     }
                     if !date.is_empty() {
-                        f.text(&date, 13.0, 400, c.dim);
+                        f.text(&date, 13.5, 400, c.dim);
                         f.gap(7.0);
                     }
-                    f.sized(&time, &like, 13.5, 600, c.text);
+                    f.sized(&time, &like, 14.5, 600, c.text);
                 });
             }
             if st.cfg.bar.zone(Island::ShowDesktop).is_none() {
                 let label = tr("Show desktop");
                 chunk(f, label, String::new(), Some(label.into()), Act::ShowDesktop, &mut |f| {
-                    f.icon(g::SCREEN, 15.0, c.dim);
+                    f.icon(g::SCREEN, 16.5, c.dim);
                 });
             }
             f.gap(6.0);
@@ -822,10 +822,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             (Some(Gpu { celsius: Some(t), .. }), GpuShows::Temperature) => {
                 if form != Meters::Number {
                     f.gap(12.0 - before);
-                    f.add(17.0, |ui, r| sign(ui, CARD, r, 15.0, c.dim));
+                    f.add(18.0, |ui, r| sign(ui, CARD, r, 16.0, c.dim));
                     f.step(7.0);
                 }
-                f.sized(&temperature(st, *t), &temperature(st, 88.0), 13.0, 600, c.text);
+                f.sized(&temperature(st, *t), &temperature(st, 88.0), 14.0, 600, c.text);
             }
             (g, _) => busy(f, form, CARD, g.map(|g| g.load), st.gpu.of(g.map_or(0, |g| g.id))),
         },
@@ -838,14 +838,14 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 DiskShows::Free => {
                     gauge(f, v, g::DISK);
                     f.gap(8.0);
-                    f.text(&bytes(d.free), 13.0, 600, c.text);
+                    f.text(&bytes(d.free), 14.0, 600, c.text);
                     f.gap(5.0);
-                    f.text(tr("free"), 12.5, 400, c.dim);
+                    f.text(tr("free"), 13.0, 400, c.dim);
                 }
                 DiskShows::Activity => {
                     gauge(f, d.busy, g::DISK);
                     f.gap(8.0);
-                    f.sized(&percent(d.busy), &percent(1.0), 13.0, 600, c.text);
+                    f.sized(&percent(d.busy), &percent(1.0), 14.0, 600, c.text);
                 }
             }
         }
@@ -878,9 +878,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         Island::Network => {
             for (glyph, v) in [('↓', st.stats.down), ('↑', st.stats.up)] {
-                f.text(&glyph.to_string(), 13.0, 600, c.accent);
+                f.text(&glyph.to_string(), 14.0, 600, c.accent);
                 f.gap(4.0);
-                f.sized(&speed(&st.cfg.bar, v), &wide_speed(&st.cfg.bar), 12.5, 400, c.text);
+                f.sized(&speed(&st.cfg.bar, v), &wide_speed(&st.cfg.bar), 13.5, 400, c.text);
                 f.gap(if glyph == '↓' { 8.0 } else { 0.0 });
             }
         }
@@ -994,7 +994,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(3.0);
             }
             f.gap(5.0);
-            f.text(&span(st.screen.total(day)), 13.0, 600, c.text);
+            f.text(&span(st.screen.total(day)), 14.0, 600, c.text);
         }
         Island::Wallpaper => {
             f.x = 5.0;
@@ -1063,14 +1063,14 @@ pub fn button(st: &State, t: &smooth_core::tasks::Task) -> AppButton {
 }
 
 /// How wide the title next to an icon is, and all of them together. They share what the icons leave of a good part of the
-/// screen, and go when that is too little to read.
+/// screen, and automatically collapse back to icons-only when the bar gets full.
 pub fn titles(st: &State, ctx: Ctx) -> (f32, f32) {
-    if !st.cfg.bar.titles || st.cfg.bar.several != Several::Apart || st.cfg.bar.edge.upright() {
+    if !st.cfg.bar.titles || st.cfg.bar.edge.upright() {
         return (0.0, 0.0);
     }
     let all = st.tasks_on(ctx.monitor);
     let n = all.iter().filter(|t| !t.windows.is_empty()).count() as f32;
-    let each = ((ctx.w * 0.42 - all.len() as f32 * SLOT) / n.max(1.0)).min(130.0).floor();
+    let each = ((ctx.w * 0.48 - all.len() as f32 * SLOT) / n.max(1.0)).min(130.0).floor();
     if each < 44.0 {
         (0.0, 0.0)
     } else {
@@ -1113,7 +1113,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 ui.p.fill(line, 0.5, c.track);
             }
             if title > 0.0 {
-                ui.text(&name, rect(r.right() - 2.0, r.y, title - 6.0, r.h), 12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+                ui.text(&name, rect(r.right() - 2.0, r.y, title - 6.0, r.h), 13.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
             }
             let alert = st.alert(t);
             let open = if t.windows.is_empty() || key != t.id { String::new() } else { comma().to_string() + &plural(t.windows.len() as u64, "window", "windows") };

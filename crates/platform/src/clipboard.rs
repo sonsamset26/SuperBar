@@ -57,6 +57,12 @@ pub fn watch(h: isize) {
         let _ = AddClipboardFormatListener(crate::util::hwnd(h));
     }
 }
+/// Stop receiving `WM_CLIPBOARDUPDATE` notifications on `h`.
+pub fn unwatch(h: isize) {
+    unsafe {
+        let _ = RemoveClipboardFormatListener(crate::util::hwnd(h));
+    }
+}
 
 /// More than this is not something to keep a note of.
 const LONGEST: usize = 200_000;

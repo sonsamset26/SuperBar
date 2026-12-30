@@ -40,14 +40,15 @@ pub static TOWNS: Turn = Turn(AtomicU64::new(0));
 pub static CALENDARS: Turn = Turn(AtomicU64::new(0));
 pub static GITHUB: Turn = Turn(AtomicU64::new(0));
 pub static DOCUMENTS: Turn = Turn(AtomicU64::new(0));
+pub static BOOST: Turn = Turn(AtomicU64::new(0));
 
 /// Everything that arrives from other threads. A number in front is the turn it belongs to.
 pub enum Msg {
     /// What is pinned in the Start menu of Windows, if it tells.
     StartPins(Option<Vec<smooth_core::tasks::Shortcut>>),
     Key(os::keys::Key),
-    Track(Option<os::media::Track>),
-    Players(Vec<os::media::Player>),
+    Track(u64, Option<os::media::Track>),
+    Players(u64, Vec<os::media::Player>),
     /// Recordings of the song with that key; `None` if nobody answered.
     Songs(String, Option<Vec<Song>>),
     Levels([f32; os::audio::BANDS]),
@@ -71,6 +72,8 @@ pub enum Msg {
     Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
     /// Built-in BatteryHub poll result (wireless mice, speakers, earbuds, etc.).
     BatteryHub(crate::batteryhub::Snapshot),
+    BoostScanned(u64, crate::boost::ScanReport),
+    BoostCleaned(u64, crate::boost::CleanReport),
     Copied(Copied),
     /// Pictures dropped on the bar that were no files, and the text that came with them.
     Brought(Vec<Copied>, Option<String>),
@@ -126,8 +129,9 @@ pub enum Msg {
     Wallpaper(Vec<(isize, Pixels)>, Option<Color>, Vec<(isize, Pixels)>),
     /// The wallpaper may have changed.
     DesktopChanged,
-    Wallpapers(Vec<String>),
     ChosenIcon(String, String),
+    ChosenWallpaper(String, isize),
+    ChosenVideo(String),
     /// The drives that can be pulled out.
     Drives(Vec<os::drives::Drive>),
     /// Whether that one may be pulled out now.
@@ -203,24 +207,26 @@ pub struct Copied {
 }
 
 /// Reads what was copied, when told that something was. Programs may take their time to hand it over,
-/// and a big picture takes a while to save.
-pub fn clips(link: &Link) -> Sender<()> {
-    let (tx, rx) = channel::<()>();
+/// and a big picture takes a while to save. Exits cleanly when the sender is dropped.
+pub fn clips(link: &Link) -> Sender<bool> {
+    let (tx, rx) = channel::<bool>();
     let link = link.clone();
     thread("clipboard", move || {
         let (reader, mut sequence) = (os::clipboard::reader(), 0);
-        while rx.recv().is_ok() {
+        while let Ok(mut want_shots) = rx.recv() {
             // Some programs clear it first and open it again to fill it, and would find us in the way.
             std::thread::sleep(Duration::from_millis(20));
             // Of several in a row only the last is still there.
-            while rx.try_recv().is_ok() {}
+            while let Ok(next) = rx.try_recv() {
+                want_shots = next;
+            }
             // What we copied ourselves is already where it belongs.
             if os::clipboard::owner() == link.host {
                 continue;
             }
             // Asked first: the program may be gone once its picture has been read.
             let from = os::clipboard::owner_program().unwrap_or_default();
-            let shot = || is_shot(&from, os::keys::since_snip());
+            let shot = || want_shots && is_shot(&from, os::keys::since_snip());
             let plain = |kind| Some(Copied { kind, picture: None, small: None });
             let c = os::clipboard::read_changed(reader, &mut sequence).and_then(|c| match c {
                 os::clipboard::Clip::Text(t) => plain(StashKind::Text(t)),
@@ -231,6 +237,9 @@ pub fn clips(link: &Link) -> Sender<()> {
             if let Some(c) = c {
                 link.send(Msg::Copied(c));
             }
+        }
+        if reader != 0 {
+            let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(os::util::hwnd(reader)) };
         }
     });
     tx
@@ -404,10 +413,6 @@ pub fn start_pins(link: &Link) {
     let link = link.clone();
     thread("start-pins", move || link.send(Msg::StartPins(os::apps::start_pins())));
 }
-pub fn recent(link: &Link) {
-    let link = link.clone();
-    thread("recent", move || link.send(Msg::Recent(os::apps::recent(6))));
-}
 pub fn documents(link: &Link, id: String) {
     let (link, turn) = (link.clone(), DOCUMENTS.next());
     thread("documents", move || link.send(Msg::Documents(turn, os::jumps::recent(&id))));
@@ -420,9 +425,14 @@ pub fn forget_recent(link: &Link, path: String) {
         link.send(Msg::Recent(os::apps::recent(6)))
     });
 }
-pub fn wallpapers(link: &Link) {
+/// Let the user choose a static image file for the desktop wallpaper.
+pub fn choose_wallpaper(link: &Link, monitor: isize) {
     let link = link.clone();
-    thread("wallpapers", move || link.send(Msg::Wallpapers(os::wallpaper::choices(60))));
+    thread("wallpaper-pick", move || {
+        if let Some(p) = crate::pick::wallpaper_image() {
+            link.send(Msg::ChosenWallpaper(p, monitor));
+        }
+    });
 }
 
 static QUERY: AtomicU64 = AtomicU64::new(0);
@@ -816,6 +826,18 @@ pub fn choose_icon(link: &Link, id: String) {
     thread("icon", move || {
         if let Some(p) = crate::pick::picture() {
             link.send(os::image::load(&p, 16).map_or_else(|e| Msg::Kept(Err(e.message())), |_| Msg::ChosenIcon(id, p)));
+        }
+    });
+}
+
+/// Let the user choose a video file for live wallpaper.
+pub fn choose_video(link: &Link) {
+    let link = link.clone();
+    thread("video", move || {
+        if let Some(p) = crate::pick::video() {
+            if crate::livewall::is_video_path(&p) {
+                link.send(Msg::ChosenVideo(p));
+            }
         }
     });
 }

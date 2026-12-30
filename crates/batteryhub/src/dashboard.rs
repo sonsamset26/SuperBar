@@ -53,10 +53,11 @@ pub const COPY_SETTINGS_CHANGED: usize = 7;
 const COPY_SELECT_DEVICE: usize = 8;
 /// The taskbar program's hidden main window.
 const TASKBAR_CLASS: PCWSTR = w!("BatteryHub.Taskbar.Main");
+/// SuperBar's hidden host window (same-exe verified before IPC).
+const SUPERBAR_HOST_CLASS: PCWSTR = w!("SmoothShellHost");
 const TIMER_ANIM: usize = 1;
 const TIMER_FEEDBACK: usize = 2;
 const KEY_PROP: PCWSTR = w!("BatteryHub.DeviceKey");
-const SETTINGS_KEY: &str = crate::install::TASKBAR.settings_key;
 const EDITION: &str = crate::install::TASKBAR.short;
 
 const TABS: [&str; 3] = [n_("Overview"), n_("History"), n_("Statistics")];
@@ -108,7 +109,7 @@ fn theme_from_pref(pref: Option<u32>) -> Theme {
 }
 
 fn dashboard_theme() -> Theme {
-    theme_from_pref(crate::util::reg_get_dword(SETTINGS_KEY, "DashboardTheme"))
+    theme_from_pref(crate::util::reg_get_dword(crate::util::settings_key(), "DashboardTheme"))
 }
 
 /// The Device information grid, sized to its translated labels and the available client width.
@@ -238,25 +239,46 @@ fn delete_device(from: HWND, key: &str) -> std::io::Result<()> {
     if let Some(main) = taskbar_window() {
         return request_history_change(main, from, COPY_DELETE, key);
     }
-    remove_saved_measurements(&history::History::path(EDITION), SETTINGS_KEY, key)?;
-    crate::settings::forget_device(SETTINGS_KEY, key);
+    remove_saved_measurements(&history::History::path(EDITION), crate::util::settings_key(), key)?;
+    crate::settings::forget_device(crate::util::settings_key(), key);
     Ok(())
 }
 
 /// Removes a device's custom icon. The taskbar program owns the setting and its image cache, so
 /// it is asked first; this process only drops its own copy of the image.
 fn reset_icon(from: HWND, key: &str) {
-    let old = crate::settings::icon_file(SETTINGS_KEY, key);
+    let old = crate::settings::icon_file(crate::util::settings_key(), key);
     if let Some(path) = &old {
         crate::custom_icon::forget(path);
     }
     if !send_to_taskbar(from, COPY_RESET_ICON, key.as_bytes()) {
-        crate::settings::clear_icon_file(SETTINGS_KEY, key);
+        crate::settings::clear_icon_file(crate::util::settings_key(), key);
     }
 }
 
-fn taskbar_window() -> Option<HWND> {
-    unsafe { FindWindowW(TASKBAR_CLASS, None).ok().filter(|&h| crate::install::is_same_exe_window(h)) }
+pub(crate) fn matching_window(class: PCWSTR, title: PCWSTR) -> Option<HWND> {
+    let mut after = None;
+    unsafe {
+        while let Ok(h) = FindWindowExW(None, after, class, title) {
+            if h.0.is_null() {
+                break;
+            }
+            if crate::install::is_same_exe_window(h) {
+                return Some(h);
+            }
+            after = Some(h);
+        }
+    }
+    None
+}
+
+pub(crate) fn taskbar_window() -> Option<HWND> {
+    // A portable/test profile is addressed by its host title, not the first global window class.
+    if let Some(home) = std::env::var_os("SMOOTH_HOME") {
+        let title = HSTRING::from(home);
+        return matching_window(SUPERBAR_HOST_CLASS, PCWSTR(title.as_ptr()));
+    }
+    matching_window(TASKBAR_CLASS, PCWSTR::null()).or_else(|| matching_window(SUPERBAR_HOST_CLASS, PCWSTR::null()))
 }
 
 fn send_to_taskbar(from: HWND, kind: usize, data: &[u8]) -> bool {
@@ -277,7 +299,7 @@ fn reset_measurements(from: HWND, key: &str) -> std::io::Result<()> {
     if let Some(main) = taskbar_window() {
         return request_history_change(main, from, COPY_RESET, key);
     }
-    remove_saved_measurements(&history::History::path(EDITION), SETTINGS_KEY, key)
+    remove_saved_measurements(&history::History::path(EDITION), crate::util::settings_key(), key)
 }
 
 fn request_history_change(main: HWND, from: HWND, kind: usize, key: &str) -> std::io::Result<()> {
@@ -312,7 +334,7 @@ fn remove_saved_measurements(path: &Path, settings_key: &str, key: &str) -> std:
 /// The user's own icon for a device, decoded at the requested size (#476). The dashboard is a
 /// separate process, so it reads the same registry setting the taskbar program uses.
 fn custom_icon(key: &str, size: i32) -> Option<crate::custom_icon::Sprite> {
-    let path = crate::settings::icon_file(SETTINGS_KEY, key)?;
+    let path = crate::settings::icon_file(crate::util::settings_key(), key)?;
     crate::custom_icon::load(&path, size.max(1) as u32)
 }
 
@@ -416,8 +438,9 @@ pub fn open(s: &DeviceStatus, reported: &str, tab: u8) {
             let mut pid = 0u32;
             GetWindowThreadProcessId(h, Some(&mut pid));
             let _ = windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(pid);
-            let sent = SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(sender), LPARAM(&cds as *const _ as isize), SMTO_ABORTIFHUNG, 500, None).0;
-            if sent != 0 {
+            let mut result = 0usize;
+            let sent = SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(sender), LPARAM(&cds as *const _ as isize), SMTO_ABORTIFHUNG, 500, Some(&mut result)).0;
+            if sent != 0 && result != 0 {
                 let _ = PostMessageW(Some(h), WM_DASH_TAB, WPARAM(tab as usize), LPARAM(0));
                 return;
             }
@@ -807,7 +830,7 @@ impl Dash {
         let tip = match self.hover {
             Some(ID_GAME_MODE) => Some((ID_GAME_MODE, tr("Pause battery reads while a game is full screen"), true)),
             Some(ID_THRESHOLD | ID_THRESH_DEC | ID_THRESH_INC) => {
-                let threshold = crate::settings::threshold(SETTINGS_KEY, &self.status.key);
+                let threshold = crate::settings::threshold(crate::util::settings_key(), &self.status.key);
                 Some((self.hover.unwrap(), trf("Red warning at or below {level}%", &[("level", &threshold.to_string())]), false))
             }
             _ => None,
@@ -915,7 +938,7 @@ impl Dash {
             }
             let pct_w = self.px(42.0);
             if !offline && s.percent >= 0 {
-                let th = crate::settings::threshold(SETTINGS_KEY, &s.key);
+                let th = crate::settings::threshold(crate::util::settings_key(), &s.key);
                 let pc = if s.charging || s.is_charging_estimated() {
                     t.blue
                 } else if crate::settings::is_low(s, th) {
@@ -951,7 +974,7 @@ impl Dash {
             let bar_h = self.px(4.0);
             b.rrect(bar_x as f32, bar_y as f32, bar_w as f32, bar_h as f32, (bar_h / 2) as f32, t.track, 1.0);
             if s.connected && s.percent > 0 {
-                let th = crate::settings::threshold(SETTINGS_KEY, &s.key);
+                let th = crate::settings::threshold(crate::util::settings_key(), &s.key);
                 let fill_w = (bar_w as f32 * s.percent.min(100) as f32 / 100.0).max(bar_h as f32);
                 let (c0, c1) = if s.charging || s.is_charging_estimated() || s.is_full() {
                     (crate::ui::rgb(56, 189, 248), crate::ui::rgb(129, 140, 248))
@@ -978,7 +1001,7 @@ impl Dash {
         // Global Game Mode toggle switch card (per-device low-battery threshold lives in Hero Header).
         let qf = self.fonts.get(self.px(13.5), 400, Face::Text);
         let qgf = self.fonts.get(self.px(14.5), 400, Face::Icons);
-        let game_on = crate::util::reg_get_dword(SETTINGS_KEY, "PauseInGames").unwrap_or(0) != 0;
+        let game_on = crate::util::reg_get_dword(crate::util::settings_key(), "PauseInGames").unwrap_or(0) != 0;
         let gfill = if self.hover == Some(ID_GAME_MODE) { t.card_hover } else { t.card };
         b.card(sx as f32, quick_y as f32, sw as f32, quick_h as f32, self.px(11.0) as f32, gfill, t.stroke);
         b.text("\u{E7FC}", qgf, if game_on { t.accent } else { t.dim }, rect(sx + self.px(10.0), quick_y, self.px(18.0), quick_h), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -1026,7 +1049,7 @@ impl Dash {
     fn hero_header_pro(&mut self, b: &mut Buffer, x: i32, top: i32, w: i32) -> i32 {
         let t = self.theme;
         let d = self.status.clone();
-        let threshold = crate::settings::threshold(SETTINGS_KEY, &d.key);
+        let threshold = crate::settings::threshold(crate::util::settings_key(), &d.key);
         let r = self.px(25.0) as f32;
         let (cx, cy) = (x as f32 + r, top as f32 + r);
         let ring_t = self.px(4.0) as f32;
@@ -1143,7 +1166,7 @@ impl Dash {
         let (tl, tl_note) = self.time_left();
         let (n, secs) = self.counted_discharges();
         let st = self.stats.clone();
-        let threshold = crate::settings::threshold(SETTINGS_KEY, &d.key);
+        let threshold = crate::settings::threshold(crate::util::settings_key(), &d.key);
 
         // KPI 1: Unified icon-tile header matching KPI 2 & 3 + big % + remaining estimate + progress bar.
         let r0 = rect(x, y, cw, card_h);
@@ -1252,7 +1275,7 @@ impl Dash {
         if !d.connected {
             actions.push((ID_DELETE, tr("Delete device..."), t.red, self.px(12.0)));
         }
-        if crate::settings::icon_file(SETTINGS_KEY, &d.key).is_some() {
+        if crate::settings::icon_file(crate::util::settings_key(), &d.key).is_some() {
             actions.push((ID_RESET_ICON, tr("Use the built-in icon"), t.accent, self.px(10.0)));
         }
         actions.push((ID_RESET, tr("Reset measurements..."), t.red, self.px(14.0)));
@@ -1338,7 +1361,7 @@ impl Dash {
             let right_reserve = if !offline && s.connected && s.percent >= 0 {
                 let pct_str = format!("{}%", s.percent);
                 let pw = b.measure(&pct_str, fsel).cx + self.px(14.0);
-                let dev_th = crate::settings::threshold(SETTINGS_KEY, &s.key);
+                let dev_th = crate::settings::threshold(crate::util::settings_key(), &s.key);
                 let pc = if s.charging || s.is_charging_estimated() {
                     t.blue
                 } else if crate::settings::is_low(s, dev_th) {
@@ -1419,8 +1442,8 @@ impl Dash {
     fn header(&mut self, b: &mut Buffer, pad: i32, top: i32, w: i32) -> i32 {
         let t = self.theme;
         let d = self.status.clone();
-        let low = crate::settings::is_low(&d, crate::settings::threshold(SETTINGS_KEY, &d.key));
-        let threshold = crate::settings::threshold(SETTINGS_KEY, &d.key);
+        let low = crate::settings::is_low(&d, crate::settings::threshold(crate::util::settings_key(), &d.key));
+        let threshold = crate::settings::threshold(crate::util::settings_key(), &d.key);
         let level_colour = |percent: i32, charging: bool| {
             if d.awaiting_report {
                 t.faint
@@ -1546,7 +1569,7 @@ impl Dash {
         self.hits.add(zr, ID_RESET);
         let mut next = zr.right + self.px(4.0);
         // A custom icon can be removed here as well as in the device menu (#476).
-        if crate::settings::icon_file(SETTINGS_KEY, &d.key).is_some() {
+        if crate::settings::icon_file(crate::util::settings_key(), &d.key).is_some() {
             let label = tr("Use the built-in icon");
             let iw = b.measure(&label, rf).cx + self.px(16.0);
             let ir = rect(next, rr.top, iw, self.px(24.0));
@@ -1586,7 +1609,7 @@ impl Dash {
             self.hits.add(tr_rect, ID_THRESHOLD);
             next = tr_rect.right + self.px(6.0);
         }
-        let game_on = crate::util::reg_get_dword(SETTINGS_KEY, "PauseInGames").unwrap_or(0) != 0;
+        let game_on = crate::util::reg_get_dword(crate::util::settings_key(), "PauseInGames").unwrap_or(0) != 0;
         let game_text = "Game";
         let gw = b.measure(game_text, rf).cx + self.px(32.0);
         let gr = rect(next, rr.top, gw, self.px(24.0));
@@ -2066,7 +2089,7 @@ impl Dash {
             }
         }
         // Subtle dashed warning line at the device's low-battery threshold.
-        let thresh = crate::settings::threshold(SETTINGS_KEY, &self.status.key);
+        let thresh = crate::settings::threshold(crate::util::settings_key(), &self.status.key);
         if (1..100).contains(&thresh) {
             let ty = to_y(f64::from(thresh)).round() as i32;
             let tc = gui::mix(t.card, t.red, 0.55);
@@ -2429,7 +2452,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                     }
                     Some(id @ (ID_THRESHOLD | ID_THRESH_DEC | ID_THRESH_INC)) => {
                         if let Some(key) = with(|d| d.status.key.clone()) {
-                            let cur = crate::settings::threshold(SETTINGS_KEY, &key);
+                            let cur = crate::settings::threshold(crate::util::settings_key(), &key);
                             let dir = match id {
                                 ID_THRESH_DEC => -1,
                                 ID_THRESH_INC => 1,
@@ -2437,23 +2460,23 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                             };
                             let next = next_threshold(cur, dir);
                             if next != cur {
-                                crate::settings::set_threshold(SETTINGS_KEY, &key, next);
+                                crate::settings::set_threshold(crate::util::settings_key(), &key, next);
                                 send_to_taskbar(hwnd, COPY_SETTINGS_CHANGED, &[]);
                                 with(|d| d.invalidate());
                             }
                         }
                     }
                     Some(ID_GAME_MODE) => {
-                        let on = crate::util::reg_get_dword(SETTINGS_KEY, "PauseInGames").unwrap_or(0) != 0;
-                        if let Some(k) = crate::install::create(crate::install::HKCU, SETTINGS_KEY) {
+                        let on = crate::util::reg_get_dword(crate::util::settings_key(), "PauseInGames").unwrap_or(0) != 0;
+                        if let Some(k) = crate::install::create(crate::install::HKCU, crate::util::settings_key()) {
                             k.set_dword("PauseInGames", u32::from(!on));
                         }
                         send_to_taskbar(hwnd, COPY_SETTINGS_CHANGED, &[]);
                         with(|d| d.invalidate());
                     }
                     Some(ID_THEME) => {
-                        let light = crate::util::reg_get_dword(SETTINGS_KEY, "DashboardTheme") == Some(1);
-                        if let Some(k) = crate::install::create(crate::install::HKCU, SETTINGS_KEY) {
+                        let light = crate::util::reg_get_dword(crate::util::settings_key(), "DashboardTheme") == Some(1);
+                        if let Some(k) = crate::install::create(crate::install::HKCU, crate::util::settings_key()) {
                             k.set_dword("DashboardTheme", u32::from(!light));
                         }
                         with(|d| {

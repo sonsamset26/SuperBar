@@ -9,6 +9,7 @@ use smooth_core::start::Tile;
 use smooth_core::{rect, Rect};
 
 const PAD: f32 = 18.0;
+const RAIL: f32 = 48.0;
 const TILE: f32 = 92.0;
 const COLUMN: f32 = 604.0 / 6.0;
 pub const ICON_SIZE: f32 = 40.0;
@@ -20,9 +21,9 @@ const ROW: f32 = 50.0;
 /// The card next to the results: its picture, names and button, and a line for everything else that can be done.
 const CARD: f32 = 198.0;
 const LINE: f32 = 34.0;
-/// What stands above the recent files and all apps.
+/// What stands above the app activity groups and all apps.
 const HEADING: f32 = 34.0;
-const FILE: f32 = 48.0;
+const FILE: f32 = 42.0;
 /// All apps as a list: a letter, and an app or a folder.
 const LETTER: f32 = 30.0;
 const APP: f32 = 42.0;
@@ -63,7 +64,7 @@ fn row_height(r: &Row) -> f32 {
 }
 /// The letters all apps begin with, and how far down each of them is.
 pub fn letters(st: &State) -> Vec<(char, f32)> {
-    let mut y = pins_height(st, usize::MAX) + files_height(st) + HEADING;
+    let mut y = pins_height(st, usize::MAX) + activity_height(st) + HEADING;
     match st.cfg.search.apps_as {
         AppsAs::Grid => applist::letters(listed(st).iter().map(|a| a.name.as_str())).into_iter().map(|(l, i)| (l, y + (i / cols(st, false)) as f32 * TILE)).collect(),
         AppsAs::List => {
@@ -79,7 +80,7 @@ pub fn letters(st: &State) -> Vec<(char, f32)> {
     }
 }
 fn searching(st: &State) -> bool {
-    !st.draft(Field::Search).trim().is_empty()
+    !st.draft_shown(Field::Search).trim().is_empty()
 }
 
 /// Of the pins with their heading, up to that many rows of them.
@@ -90,11 +91,8 @@ fn pins_height(st: &State, most: usize) -> f32 {
     let count = st.cfg.bar.start_pins.as_ref().map_or_else(|| st.pins().len(), |p| p.0.len());
     HEADER + count.div_ceil(cols(st, false)).clamp(1, most) as f32 * TILE
 }
-fn files_height(st: &State) -> f32 {
-    match recent(st) {
-        0 => 0.0,
-        n => HEADING + n.div_ceil(2) as f32 * FILE,
-    }
+fn activity_height(st: &State) -> f32 {
+    [recent(st).len(), added(st).len()].into_iter().map(|n| if n == 0 { 0.0 } else { HEADING + n.div_ceil(2) as f32 * FILE }).sum()
 }
 fn list_height(st: &State) -> f32 {
     let apps = match st.cfg.search.apps_as {
@@ -102,12 +100,12 @@ fn list_height(st: &State) -> f32 {
         AppsAs::Grid => HEADING + listed(st).len().div_ceil(cols(st, false)) as f32 * TILE,
         AppsAs::List => HEADING + rows(st).iter().map(row_height).sum::<f32>(),
     };
-    pins_height(st, usize::MAX) + files_height(st) + apps
+    pins_height(st, usize::MAX) + activity_height(st) + apps
 }
-/// The first rows of pins, the recent files, and enough of all apps to see that there is more below.
+/// The first rows of pins, recent and newly added apps, and enough of all apps to see that there is more below.
 fn shown_height(st: &State) -> f32 {
     let (_, pins, apps) = shape(st);
-    pins_height(st, pins) + files_height(st) + if listed(st).is_empty() { 0.0 } else { HEADING + apps * TILE }
+    pins_height(st, pins) + activity_height(st) + if listed(st).is_empty() { 0.0 } else { HEADING + apps * TILE }
 }
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
@@ -121,10 +119,10 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
 }
 /// While nothing is looked for.
 fn rest(st: &State, ctx: Ctx) -> (f32, f32) {
-    let w = 2.0 * PAD + shape(st).0 as f32 * COLUMN;
+    let w = 2.0 * PAD + RAIL + 12.0 + shape(st).0 as f32 * COLUMN;
     // In the middle of the screen it leaves the bar alone.
     let room = ctx.h - if st.cfg.search.start_at == StartAt::Middle { (2.0 * crate::layout::strip(st)).max(120.0) } else { 24.0 };
-    (w.min(ctx.w - 24.0), (PAD + 48.0 + 12.0 + shown_height(st) + 10.0 + 40.0 + PAD).min(room))
+    (w.min(ctx.w - 24.0), (PAD + shown_height(st) + 12.0 + 48.0 + PAD).min(room))
 }
 /// Where it is in the middle of the screen. The field stays where it is when typing turns Start into search.
 pub fn middle(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
@@ -135,48 +133,88 @@ pub fn middle(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
-    ui.field(a.cut_top(48.0), Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
-    a.cut_top(12.0);
     if searching(st) {
-        return results(ui, a);
+        let search = a.cut_bottom(48.0);
+        a.cut_bottom(12.0);
+        results(ui, a);
+        ui.field(search, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 16.0);
+        return;
     }
-    let mut foot = a.cut_bottom(40.0);
-    a.cut_bottom(10.0);
-    ui.out.body = Some((a, list_height(st)));
 
-    // From the right. The first one behind a menu, so that no single click turns the computer off.
+    // Left vertical Windows-style rail (bottom-aligned: user avatar, places, settings, lock, power).
+    let mut rail = a.cut_left(RAIL);
+    ui.p.fill(rect(a.x + 2.0, a.y + 4.0, 1.0, a.h - 8.0), 0.0, c.line);
+    a.cut_left(12.0);
+
     let mut buttons =
         vec![(g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power))), (g::LOCK, tr("Lock"), Act::Session(Session::Lock)), (g::SETTINGS, tr("Windows settings"), Act::Url("ms-settings:".into()))];
     if st.cfg.search.places {
-        // By the names Windows has for them, wherever they are.
         buttons.extend(
-            [(g::PICTURE, tr("Pictures"), "shell:My Pictures"), (g::DOWNLOAD, tr("Downloads"), "shell:Downloads"), (g::FILE, tr("Documents"), "shell:Personal")]
+            [(g::FILE, tr("Documents"), "shell:Personal"), (g::DOWNLOAD, tr("Downloads"), "shell:Downloads"), (g::PICTURE, tr("Pictures"), "shell:My Pictures")]
                 .map(|(gl, l, at)| (gl, l, Act::Url(at.into()))),
         );
     }
-    let me = foot.cut_left((foot.w - 40.0 * buttons.len() as f32).min(260.0));
-    let pic = rect(me.x, me.cy() - 15.0, 30.0, 30.0);
+    for (gl, l, act) in buttons {
+        let b = rail.cut_bottom(42.0);
+        ui.icon_button(b.center(38.0, 38.0), gl, l, act).tip = Some(l.into());
+    }
+    rail.cut_bottom(4.0);
+    let avatar_slot = rail.cut_bottom(42.0);
+    let pic = avatar_slot.center(32.0, 32.0);
     let name = Some(st.cfg.general.name.trim()).filter(|n| !n.is_empty()).unwrap_or(&st.user);
     match st.user_picture.as_ref().and_then(|p| st.icon(p)) {
-        Some(b) => ui.p.image(&b, pic, 15.0, 1.0),
+        Some(b) => ui.p.image(&b, pic, 16.0, 1.0),
         None => {
-            ui.p.fill(pic, 15.0, c.accent);
+            ui.p.fill(pic, 16.0, c.accent);
             let initial: String = name.chars().next().unwrap_or('S').to_uppercase().collect();
-            ui.center(&initial, pic, 13.5, 600, c.on_accent);
+            ui.center(&initial, pic, 14.0, 600, c.on_accent);
         }
     }
-    ui.text(name, rect(pic.right() + 10.0, me.y, me.w - 40.0, me.h), 13.0, 600, c.text);
-    ui.spot(me.inset(-4.0, 1.0), tr("Account settings"), 16.0, Act::Url("ms-settings:yourinfo".into()));
-    for (gl, l, act) in buttons {
-        let b = foot.cut_right(40.0);
-        ui.icon_button(b.center(36.0, 36.0), gl, l, act).tip = Some(l.into());
-    }
+    ui.spot(avatar_slot.center(38.0, 38.0), tr("Account settings"), 19.0, Act::Url("ms-settings:yourinfo".into())).tip = Some(name.to_string());
+
+    // Search field at the bottom of the main pane, right above the taskbar.
+    let search = a.cut_bottom(48.0);
+    a.cut_bottom(12.0);
+    ui.out.body = Some((a, list_height(st)));
+    ui.field(search, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 16.0);
 }
-fn recent(st: &State) -> usize {
-    if st.cfg.search.recent {
-        st.recent.len().min(6)
-    } else {
-        0
+fn recent(st: &State) -> Vec<&smooth_platform::apps::App> {
+    if !st.cfg.search.recent {
+        return vec![];
+    }
+    let mut out: Vec<&smooth_platform::apps::App> = vec![];
+    for id in st.start_history.recent.iter().map(String::as_str).chain(st.screen.lately()) {
+        if !st.cfg.search.hidden.iter().any(|h| h == id) {
+            if let Some(app) = st.apps.iter().find(|a| a.id == id && !out.iter().any(|b| b.id == a.id)) {
+                out.push(app);
+            }
+        }
+        if out.len() == 4 {
+            break;
+        }
+    }
+    out
+}
+fn added(st: &State) -> Vec<&smooth_platform::apps::App> {
+    if !st.cfg.search.recent {
+        return vec![];
+    }
+    st.start_history.added.iter().filter(|(id, _)| !st.cfg.search.hidden.contains(id)).filter_map(|(id, _)| st.apps.iter().find(|a| a.id == *id)).take(4).collect()
+}
+fn activity_rows(ui: &mut Ui, a: &mut Rect, title: &str, apps: &[&smooth_platform::apps::App]) {
+    if apps.is_empty() {
+        return;
+    }
+    ui.text(title, a.cut_top(HEADING).inset(6.0, 0.0), 14.0, 600, ui.c.dim);
+    for row in apps.chunks(2) {
+        for (app, mut r) in row.iter().zip(a.cut_top(FILE).columns(2, 6.0)) {
+            r = r.inset(2.0, 2.0);
+            ui.spot(r, &app.name, 12.0, Act::Launch(app.id.clone())).alt = Act::Open(What::Menu(Menu::StartApp(app.id.clone())));
+            r.cut_left(8.0);
+            app_icon(ui, r.cut_left(28.0).center(26.0, 26.0), &app.id);
+            r.cut_left(10.0);
+            ui.text(&app.name, r, 12.5, 400, ui.c.text);
+        }
     }
 }
 
@@ -279,7 +317,7 @@ pub fn tile_icon(spot: Rect) -> Rect {
 }
 
 fn tile_name(ui: &Ui, r: Rect, name: &str) {
-    ui.center(name, rect(r.x + 5.0, r.bottom() - 31.0, r.w - 10.0, 20.0), 12.0, 400, ui.c.text);
+    ui.center(name, rect(r.x + 4.0, r.bottom() - 32.0, r.w - 8.0, 22.0), 13.0, 400, ui.c.text);
 }
 
 /// Draw both the static tiles and their individual layers during a drag.
@@ -352,22 +390,11 @@ pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
     if st.cfg.search.pinned {
-        ui.text(tr("Pinned"), a.cut_top(HEADER).inset(6.0, 0.0), 13.0, 600, c.dim);
+        ui.text(tr("Pinned"), a.cut_top(HEADER).inset(6.0, 0.0), 14.0, 600, c.dim);
         grid(ui, &mut a, None);
     }
-    if recent(st) > 0 {
-        ui.text(tr("Recent"), a.cut_top(HEADING).inset(6.0, 0.0), 13.0, 600, c.dim);
-        for row in st.recent[..recent(st)].chunks(2) {
-            for ((name, path), mut r) in row.iter().zip(a.cut_top(FILE).columns(2, 6.0)) {
-                r = r.inset(2.0, 2.0);
-                ui.spot(r, name, 12.0, Act::Url(path.clone())).alt = Act::Open(What::Menu(Menu::File(path.clone())));
-                r.cut_left(8.0);
-                ui.picture(&IconRef::File(path.clone()), r.cut_left(28.0).center(26.0, 26.0));
-                r.cut_left(10.0);
-                ui.text(name, r, 12.5, 400, c.text);
-            }
-        }
-    }
+    activity_rows(ui, &mut a, "Ứng dụng mở gần đây", &recent(st));
+    activity_rows(ui, &mut a, "Mới thêm", &added(st));
     // The list takes a moment after the start.
     if listed(st).is_empty() {
         return;
@@ -377,7 +404,7 @@ pub fn body(ui: &mut Ui) {
     let az = top.cut_right(w).center(w, 24.0);
     ui.spot(az, tr("Go to a letter"), 9.0, Act::Open(What::Menu(Menu::Letters))).tip = Some(tr("Go to a letter").into());
     ui.center(AZ, az, 12.0, 600, c.dim);
-    ui.text(tr("All apps"), top, 13.0, 600, c.dim);
+    ui.text(tr("All apps"), top, 14.0, 600, c.dim);
     if st.cfg.search.apps_as == AppsAs::List {
         return list(ui, a);
     }
@@ -408,7 +435,7 @@ fn list(ui: &mut Ui, mut a: Rect) {
                 ui.p.icon(g::FOLDER, pic, 20.0, c.accent);
                 ui.p.icon(if open { g::UP } else { g::DOWN }, rect(r.right() - 34.0, r.y, 24.0, r.h), 11.0, c.dim);
                 ui.right(&count.to_string(), rect(r.right() - 84.0, r.y, 46.0, r.h), 12.0, 400, c.faint);
-                ui.text(&name, rect(text.x, r.y, text.w - 80.0, r.h), 13.0, 400, c.text);
+                ui.text(&name, rect(text.x, r.y, text.w - 80.0, r.h), 14.0, 400, c.text);
             }
             Row::App { at, inside } => {
                 let app = all[at];
@@ -416,7 +443,7 @@ fn list(ui: &mut Ui, mut a: Rect) {
                 let r = rect(r.x + by, r.y, r.w - by, r.h);
                 ui.spot(r, &app.name, 12.0, Act::Launch(app.id.clone())).alt = Act::Open(What::Menu(Menu::StartApp(app.id.clone())));
                 app_icon(ui, pic.offset(by, 0.0), &app.id);
-                ui.text(&app.name, rect(text.x + by, r.y, text.w - by, r.h), 13.0, 400, c.text);
+                ui.text(&app.name, rect(text.x + by, r.y, text.w - by, r.h), 14.0, 400, c.text);
             }
         }
     }
@@ -457,14 +484,14 @@ fn results(ui: &mut Ui, mut a: Rect) {
         let mut r = q.inset(10.0, 0.0);
         ui.picture(&h.icon, r.cut_left(30.0).center(28.0, 28.0));
         r.cut_left(12.0);
-        let w = ui.p.measure(h.kind, 11.5, 400) + 4.0;
-        ui.right(h.kind, r.cut_right(w), 11.5, 400, c.faint);
+        let w = ui.p.measure(h.kind, 12.5, 400) + 4.0;
+        ui.right(h.kind, r.cut_right(w), 12.5, 400, c.faint);
         r.cut_right(8.0);
         if h.sub.is_empty() {
-            ui.text(&h.title, r, 13.5, 600, c.text);
+            ui.text(&h.title, r, 15.0, 600, c.text);
         } else {
-            ui.text(&h.title, rect(r.x, r.y + 5.0, r.w, 20.0), 13.5, 600, c.text);
-            ui.text(&h.sub, rect(r.x, r.y + 24.0, r.w, 17.0), 11.5, 400, c.dim);
+            ui.text(&h.title, rect(r.x, r.y + 4.0, r.w, 22.0), 15.0, 600, c.text);
+            ui.text(&h.sub, rect(r.x, r.y + 25.0, r.w, 18.0), 13.0, 400, c.dim);
         }
     }
     let Some(h) = st.results.get(st.selected) else { return };
@@ -477,8 +504,8 @@ fn results(ui: &mut Ui, mut a: Rect) {
         i => ui.picture(i, pic.center(58.0, 58.0)),
     }
     side.cut_top(10.0);
-    ui.center(&h.title, side.cut_top(24.0), 16.0, 600, c.text);
-    ui.center(if h.sub.is_empty() { h.kind } else { &h.sub }, side.cut_top(20.0), 12.0, 400, c.dim);
+    ui.center(&h.title, side.cut_top(26.0), 17.5, 600, c.text);
+    ui.center(if h.sub.is_empty() { h.kind } else { &h.sub }, side.cut_top(22.0), 13.5, 400, c.dim);
     side.cut_top(12.0);
     ui.button(side.cut_top(36.0), None, tr("Open"), Kind::Primary, Act::Result(st.selected));
     for (gl, l, act) in &h.more {
@@ -490,9 +517,9 @@ fn results(ui: &mut Ui, mut a: Rect) {
         let bad = *gl == g::DELETE;
         ui.spot(r, l, 10.0, act.clone());
         r.cut_left(10.0);
-        ui.p.icon(*gl, r.cut_left(18.0), 14.0, if bad { c.bad } else { c.dim });
+        ui.p.icon(*gl, r.cut_left(18.0), 15.0, if bad { c.bad } else { c.dim });
         r.cut_left(10.0);
-        ui.text(l, r, 13.0, 400, if bad { c.bad } else { c.text });
+        ui.text(l, r, 14.0, 400, if bad { c.bad } else { c.text });
     }
 }
 
@@ -541,6 +568,21 @@ mod tests {
     }
 
     #[test]
+    fn app_activity_is_unique_visible_and_counts_rows_before_all_apps() {
+        let mut st = state(Config::default());
+        st.apps = ["Alpha", "Beta", "Gamma", "Delta"].map(|n| smooth_platform::apps::App { id: n.into(), name: n.into(), ..Default::default() }).into();
+        st.start_history.recent = vec!["Beta".into(), "Alpha".into(), "missing".into(), "Beta".into()];
+        st.start_history.added = vec![("Delta".into(), 1), ("Gamma".into(), 1), ("missing".into(), 1)];
+        st.cfg.search.hidden = vec!["Gamma".into()];
+        assert_eq!(recent(&st).iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["Beta", "Alpha"]);
+        assert_eq!(added(&st).iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["Delta"]);
+        assert_eq!(activity_height(&st), 2.0 * (HEADING + FILE));
+        let before = letters(&st);
+        st.cfg.search.recent = false;
+        assert!(recent(&st).is_empty() && added(&st).is_empty());
+        assert_eq!(before[0].1 - letters(&st)[0].1, 2.0 * (HEADING + FILE));
+    }
+    #[test]
     fn folder_previews_centre_each_row_inside_the_tile() {
         let r = rect(31.5, 72.0, ICON_SIZE, ICON_SIZE);
         for count in 1..=4 {
@@ -556,5 +598,17 @@ mod tests {
                 assert!(icons[0].bottom() < icons[2].y);
             }
         }
+    }
+
+    #[test]
+    fn ime_preedit_triggers_live_search_immediately() {
+        let mut st = state(Config::default());
+        st.apps = vec![smooth_platform::apps::App { id: "TrinhPhat".into(), name: "Trình phát Đa phương tiện".into(), ..Default::default() }];
+        let mut tb = smooth_core::edit::TextBox::default();
+        tb.set_preedit("tr", 2);
+        st.drafts.insert(Field::Search, tb);
+        assert!(searching(&st));
+        let hits = crate::search::results(&st, &st.draft_shown(Field::Search));
+        assert!(hits.iter().any(|h| h.title.contains("Trình phát")));
     }
 }

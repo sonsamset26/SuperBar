@@ -250,6 +250,7 @@ name = "smooth-shell"
 version = "0.7.0"
 dependencies = [
  "batteryhub",
+ "serde",
  "serde_json",
  "smooth-compose",
  "smooth-core",

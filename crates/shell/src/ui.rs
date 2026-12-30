@@ -596,11 +596,29 @@ pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
     p.text(&l, r, Ui::style(r.h * 0.5, 600, c.dim, Align::Center));
 }
 
-fn sss_logo() -> &'static std::thread::LocalKey<std::cell::OnceCell<Option<Rc<Bitmap>>>> {
-    thread_local! {
-        static LOGO: std::cell::OnceCell<Option<Rc<Bitmap>>> = const { std::cell::OnceCell::new() };
+fn sss_logo_pixels() -> Option<&'static smooth_platform::image::Pixels> {
+    static PIXELS: std::sync::OnceLock<Option<smooth_platform::image::Pixels>> = std::sync::OnceLock::new();
+    PIXELS.get_or_init(|| smooth_platform::image::decode(include_bytes!("../res/sss_logo.png"), 128).ok()).as_ref()
+}
+
+thread_local! {
+    static LOGO: std::cell::RefCell<Option<Rc<Bitmap>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Release thread-local Direct2D/WARP cached bitmaps before `Gfx` drops so
+/// `D3D10Warp.dll` never tears down its threadpool under `LdrShutdownProcess`.
+pub fn drop_gpu_caches() {
+    LOGO.with(|cell| {
+        cell.borrow_mut().take();
+    });
+}
+
+/// RAII guard that guarantees thread-local GPU bitmaps drop before `Gfx`.
+pub struct GpuCacheGuard;
+impl Drop for GpuCacheGuard {
+    fn drop(&mut self) {
+        drop_gpu_caches();
     }
-    &LOGO
 }
 
 pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
@@ -610,9 +628,12 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
         // Custom SSS (Sơn Sấm Sét) Liquid Prism Start logo, baked into the binary.
         Drawn::Mark => {
-            let drawn = sss_logo().with(|cell| {
-                let bmp = cell.get_or_init(|| smooth_platform::image::decode(include_bytes!("../res/sss_logo.png"), 128).ok().map(|px| Bitmap::new(px.w, px.h, px.bgra)));
-                if let Some(b) = bmp {
+            let drawn = LOGO.with(|cell| {
+                let mut slot = cell.borrow_mut();
+                if slot.is_none() {
+                    *slot = sss_logo_pixels().map(|px| Bitmap::new(px.w, px.h, px.bgra.clone()));
+                }
+                if let Some(b) = slot.as_ref() {
                     p.image_fit(b, r.inset(-2.0, -2.0), 1.0);
                     true
                 } else {

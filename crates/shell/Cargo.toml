@@ -17,6 +17,7 @@ smooth-motion.workspace = true
 smooth-compose.workspace = true
 smooth-platform.workspace = true
 batteryhub = { path = "../batteryhub", default-features = false, features = ["thin", "no-resources"] }
+serde.workspace = true
 serde_json.workspace = true
 windows.workspace = true
 windows-core.workspace = true
